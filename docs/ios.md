@@ -36,7 +36,17 @@ ekran) čita po danu:
 - korake, aktivne kcal (Move), minute vežbanja, sate stajanja i distancu;
 - san: spojeni intervali, na dan buđenja;
 - poslednju težinu u danu;
-- treninge.
+- treninge;
+- trčanja (`readRuns`): distanca, vreme, prosečan i maks. puls.
+
+Trčanja sa sata se sama dodaju na Trčanje (`importHealthKitRuns`), jednom:
+`store.healthRunsSeen` pamti viđene treninge, pa se obrisano ne vraća, a
+ručno upisano trčanje istog dana i distance se ne duplira.
+
+Težina uneta u aplikaciju (brzi unos ili puna forma merenja, samo novo
+merenje) se upisuje u Zdravlje (`writeWeight`), ako je korisnik dozvolio.
+Ko je Zdravlje povezao pre ovih dozvola dobije jednom novo pitanje
+(`upgradeHealthKitAuthorization`, verzija u `ft-healthkit-auth`).
 
 `syncHealthKit()` u `app.js` to upisuje istim `applyActivityImport` kao
 Prečica. Dan se upisuje samo kad se promenio (potpis u
@@ -134,10 +144,24 @@ Safari → Develop → [telefon/simulator] daje konzolu web dela.
 - prijava i sinhronizacija (Firebase u WKWebView-u);
 - skeniranje barkoda (kamera traži dozvolu);
 - podsetnici: uključi jedan za par minuta i zaključaj telefon;
+- dugme „+250 ml“ na obaveštenju za vodu;
+- Siri / Prečice: „Dodaj čašu vode u Fit Tracker“ (u Prečice app → Fit Tracker);
+- Face ID zaključavanje (Ciljevi → Nalog);
 - izvoz rezervne kopije (otvara se „Podeli“);
 - tamna tema i statusna traka.
 
+## Face ID, Siri i dugmad na obaveštenjima
+
+- `FitAppPlugin.swift` (`FitApp`): `openSystem` (Podešavanja / Zdravlje),
+  `biometryType`, `authenticate`, `takePendingActions`.
+- Zaključavanje: Ciljevi → Nalog → „Zaključavanje aplikacije“, po telefonu
+  (`ft-applock`). Posle više od minuta van aplikacije traži Face ID.
+- `FitIntents.swift`: App Intents za Siri, Prečice, Spotlight i dugme Action
+  (voda, kafa, vežba disanja, otvori Danas). Radnja ide u
+  `FitActionQueue`, a `drainNativeActions()` u `app.js` je primeni.
+- Obaveštenja: voda ima dugme „+250 ml“, obrok „Pojedeno“
+  (`registerNativeNotificationActions`).
+
 ## Sledeće (nativno)
 
-- Upis težine iz aplikacije u Zdravlje (sada je samo čitanje).
-- Widget za Danas (kcal preostalo) i Live Activity za trening.
+- Widget za Danas (kcal preostalo, voda) i Live Activity za tajmer odmora.

@@ -18,6 +18,8 @@
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		A1F0C0012F00000100000002 /* FitHealthPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000100000001 /* FitHealthPlugin.swift */; };
 		A1F0C0012F00000100000004 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000100000003 /* MainViewController.swift */; };
+		A1F0C0012F00000100000007 /* FitAppPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000100000006 /* FitAppPlugin.swift */; };
+		A1F0C0012F00000100000009 /* FitIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000100000008 /* FitIntents.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -34,6 +36,8 @@
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		A1F0C0012F00000100000001 /* FitHealthPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitHealthPlugin.swift; sourceTree = "<group>"; };
 		A1F0C0012F00000100000003 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
+		A1F0C0012F00000100000006 /* FitAppPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitAppPlugin.swift; sourceTree = "<group>"; };
+		A1F0C0012F00000100000008 /* FitIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitIntents.swift; sourceTree = "<group>"; };
 		A1F0C0012F00000100000005 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -74,6 +78,8 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				A1F0C0012F00000100000003 /* MainViewController.swift */,
 				A1F0C0012F00000100000001 /* FitHealthPlugin.swift */,
+				A1F0C0012F00000100000006 /* FitAppPlugin.swift */,
+				A1F0C0012F00000100000008 /* FitIntents.swift */,
 				A1F0C0012F00000100000005 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -175,6 +181,8 @@
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				A1F0C0012F00000100000004 /* MainViewController.swift in Sources */,
 				A1F0C0012F00000100000002 /* FitHealthPlugin.swift in Sources */,
+				A1F0C0012F00000100000007 /* FitAppPlugin.swift in Sources */,
+				A1F0C0012F00000100000009 /* FitIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

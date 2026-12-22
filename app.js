@@ -1227,8 +1227,153 @@ async function requestNativeNotifyPermission() {
   return false;
 }
 
+// --- Zaključavanje aplikacije (Face ID / Touch ID / šifra) ------------------
+// Podešavanje važi po telefonu (localStorage). Pri odlasku u pozadinu ekran se
+// odmah prekrije (i snimak u prebacivaču aplikacija), a posle više od minuta
+// van aplikacije traži se otključavanje.
+const APP_LOCK_KEY = "ft-applock";
+const APP_LOCK_GRACE_MS = 60 * 1000;
+let appLockHiddenAt = 0;
+let appLockBusy = false;
+let nativeBiometry = { type: "none", available: false };
+
+function isAppLockEnabled() {
+  if (!NATIVE_APP) return false;
+  try {
+    return localStorage.getItem(APP_LOCK_KEY) === "1";
+  } catch (error) {
+    return false;
+  }
+}
+
+function getBiometryLabel() {
+  if (nativeBiometry.type === "faceID") return "Face ID";
+  if (nativeBiometry.type === "touchID") return "Touch ID";
+  return "šifra telefona";
+}
+
+function showAppLock() {
+  let node = document.getElementById("app-lock");
+  if (!node) {
+    node = document.createElement("div");
+    node.id = "app-lock";
+    node.className = "app-lock";
+    node.setAttribute("role", "dialog");
+    node.setAttribute("aria-modal", "true");
+    node.setAttribute("aria-label", "Fit Tracker je zaključan");
+    node.innerHTML = `
+      <div class="app-lock-card">
+        <img class="app-lock-icon" src="icons/icon-192.png" alt="" width="72" height="72" />
+        <strong class="app-lock-title">Fit Tracker je zaključan</strong>
+        <button class="solid-button app-lock-button" type="button" data-app-unlock>Otključaj</button>
+      </div>`;
+    node.querySelector("[data-app-unlock]").addEventListener("click", () => unlockApp());
+    document.body.appendChild(node);
+  }
+  const button = node.querySelector("[data-app-unlock]");
+  if (button) button.textContent = `Otključaj (${getBiometryLabel()})`;
+  document.documentElement.classList.add("is-app-locked");
+}
+
+function hideAppLock() {
+  document.getElementById("app-lock")?.remove();
+  document.documentElement.classList.remove("is-app-locked");
+}
+
+async function unlockApp() {
+  if (appLockBusy) return;
+  appLockBusy = true;
+  const result = await nativeCallWithTimeout("FitApp", "authenticate", { reason: "Otključaj Fit Tracker" }, 90000);
+  appLockBusy = false;
+  if (result.ok && result.value?.ok) {
+    hideAppLock();
+  } else if (!result.ok) {
+    // Plugin ne odgovara: ne zaključavaj korisnika napolju.
+    hideAppLock();
+  }
+}
+
+async function toggleAppLock() {
+  if (isAppLockEnabled()) {
+    try {
+      localStorage.removeItem(APP_LOCK_KEY);
+    } catch (error) {
+      /* ništa */
+    }
+    render();
+    showFeedbackToast({ title: "Zaključavanje isključeno", detail: "Aplikacija se otvara bez otključavanja.", tone: "info", duration: 3000 });
+    return;
+  }
+  const result = await nativeCallWithTimeout("FitApp", "authenticate", { reason: "Uključi zaključavanje Fit Tracker-a" }, 90000);
+  if (!(result.ok && result.value?.ok)) return;
+  try {
+    localStorage.setItem(APP_LOCK_KEY, "1");
+  } catch (error) {
+    return;
+  }
+  render();
+  showFeedbackToast({ title: "Zaključavanje uključeno", detail: `Posle više od minuta van aplikacije traži se ${getBiometryLabel()}.`, tone: "success", duration: 3600 });
+}
+
+// --- Radnje iz Siri / Prečica / dugmeta Action ------------------------------
+async function drainNativeActions() {
+  if (!NATIVE_APP || !state.authUser || !state.authReady) return;
+  const result = await nativeCallWithTimeout("FitApp", "takePendingActions", {}, 3000);
+  const actions = result.ok && Array.isArray(result.value?.actions) ? result.value.actions : [];
+  actions.forEach((action) => applyNativeAction(String(action)));
+}
+
+function applyNativeAction(action) {
+  const today = getTodayDateValue();
+  const showToday = () => {
+    state.activeTab = "plan";
+    state.navMenuOpen = false;
+    state.selectedWeekday = getTodayWeekday();
+    state.selectedWeekTrack = getCurrentWeekTrack();
+  };
+  if (action === "water-250") {
+    showToday();
+    pendingNotificationAction = { actionId: "water-250", extra: {} };
+    applyPendingNotificationAction();
+    return;
+  }
+  if (action === "coffee-1") {
+    showToday();
+    store.coffeeByDate = store.coffeeByDate && typeof store.coffeeByDate === "object" ? store.coffeeByDate : {};
+    const cups = Math.round(toNumber(store.coffeeByDate[today]) || 0) + 1;
+    store.coffeeByDate[today] = cups;
+    persist();
+    render();
+    showFeedbackToast({ title: "+1 kafa", detail: `Danas ${cups} ${coffeeCupsLabel(cups)}.`, tone: "success", duration: 3000 });
+    return;
+  }
+  if (action === "breathe") {
+    showToday();
+    breath.pausedAt = 0;
+    state.breathOpen = true;
+    render();
+    return;
+  }
+  if (action === "open-today") {
+    showToday();
+    render();
+    window.scrollTo(0, 0);
+  }
+}
+
 function initNativeApp() {
   if (!NATIVE_APP) return;
+  if (isAppLockEnabled()) {
+    showAppLock();
+    unlockApp();
+  }
+  nativeCallWithTimeout("FitApp", "biometryType", {}, 3000).then((result) => {
+    if (result.ok && result.value) {
+      nativeBiometry = { type: String(result.value.type || "none"), available: Boolean(result.value.available) };
+      if (state.activeTab === "goals" || state.activeTab === "settings") render();
+    }
+  });
+  nativeListen("FitApp", "pendingAction", () => drainNativeActions());
   // „Gotovo“ iznad tastature: brojčana tastatura na iOS-u nema Enter.
   nativeCall("Keyboard", "setAccessoryBarVisible", { isVisible: true });
   syncNativeStatusBar(document.documentElement.dataset.theme === "dark");
@@ -1259,9 +1404,18 @@ function initNativeApp() {
     }
   });
   document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && isAppLockEnabled()) {
+      appLockHiddenAt = Date.now();
+      showAppLock();
+    }
     if (document.visibilityState === "visible") {
+      if (isAppLockEnabled() && document.getElementById("app-lock")) {
+        if (appLockHiddenAt && Date.now() - appLockHiddenAt < APP_LOCK_GRACE_MS) hideAppLock();
+        else unlockApp();
+      }
       scheduleNativeNotifications(300);
       syncHealthKit({ days: 3 });
+      drainNativeActions();
     }
   });
   // Ako nešto zapne pri pokretanju, splash ne sme da ostane zauvek.
@@ -1424,6 +1578,9 @@ function normalizeStoreSnapshot(rawStore = {}, fallback = cloneSeed()) {
     // iOS app: potpis poslednjeg dana primenjenog iz Apple Zdravlja (HealthKit).
     healthKitApplied:
       rawStore.healthKitApplied && typeof rawStore.healthKitApplied === "object" && !Array.isArray(rawStore.healthKitApplied) ? rawStore.healthKitApplied : {},
+    // Trčanja iz Zdravlja koja su već viđena (id → datum), da se obrisano ne vrati.
+    healthRunsSeen:
+      rawStore.healthRunsSeen && typeof rawStore.healthRunsSeen === "object" && !Array.isArray(rawStore.healthRunsSeen) ? rawStore.healthRunsSeen : {},
     mealSchedule: normalizeMealSchedule(rawStore.mealSchedule),
     notifications: normalizeNotifications(rawStore.notifications, rawStore.mealSchedule),
     favoriteMeals: Array.isArray(rawStore.favoriteMeals) ? rawStore.favoriteMeals : fallback.favoriteMeals || [],
@@ -1556,6 +1713,10 @@ function ensureStoreCollections(targetStore) {
   targetStore.healthKitApplied =
     targetStore.healthKitApplied && typeof targetStore.healthKitApplied === "object" && !Array.isArray(targetStore.healthKitApplied)
       ? targetStore.healthKitApplied
+      : {};
+  targetStore.healthRunsSeen =
+    targetStore.healthRunsSeen && typeof targetStore.healthRunsSeen === "object" && !Array.isArray(targetStore.healthRunsSeen)
+      ? targetStore.healthRunsSeen
       : {};
   targetStore.mealSchedule = normalizeMealSchedule(targetStore.mealSchedule);
   targetStore.notifications = normalizeNotifications(targetStore.notifications, targetStore.mealSchedule);
@@ -2508,6 +2669,87 @@ function buildHealthKitRecord(day, weekStart) {
   return hasAny ? record : null;
 }
 
+// Trčanja sa sata (Apple Zdravlje → Trčanje): novo trčanje se doda samo,
+// jednom. healthRunsSeen pamti već viđene treninge, pa obrisano trčanje ne
+// stiže ponovo; isto trčanje već upisano ručno (isti dan, ~ista distanca) se
+// ne duplira.
+async function importHealthKitRuns(days = 14) {
+  const response = await nativeCallWithTimeout("FitHealth", "readRuns", { days }, 20000);
+  if (!response.ok) return [];
+  store.runs = Array.isArray(store.runs) ? store.runs : [];
+  store.healthRunsSeen = store.healthRunsSeen && typeof store.healthRunsSeen === "object" ? store.healthRunsSeen : {};
+  const added = [];
+  (Array.isArray(response.value?.runs) ? response.value.runs : []).forEach((run) => {
+    const healthId = String(run?.id || "");
+    const date = normalizeDateValue(run?.date);
+    const distanceKm = roundValue(toNumber(run?.distanceKm), 2);
+    const durationSec = Math.round(toNumber(run?.durationSec));
+    if (!healthId || !date || store.healthRunsSeen[healthId]) return;
+    store.healthRunsSeen[healthId] = date;
+    if (!(distanceKm >= 0.3) || !(durationSec > 60)) return;
+    const duplicate = store.runs.some(
+      (existing) =>
+        existing.healthId === healthId ||
+        (normalizeDateValue(existing.date) === date && Math.abs(toNumber(existing.distanceKm) - distanceKm) <= 0.2)
+    );
+    if (duplicate) return;
+    const avgHr = Math.round(toNumber(run?.avgHr));
+    const maxHr = Math.round(toNumber(run?.maxHr));
+    const record = {
+      id: uid("run"),
+      healthId,
+      date,
+      distanceKm,
+      durationSec,
+      type: "lagano",
+      avgHr: avgHr > 0 ? avgHr : null,
+      maxHr: maxHr > 0 ? maxHr : null,
+      note: "Apple Zdravlje",
+      createdAt: String(run?.start || new Date().toISOString()),
+    };
+    store.runs.unshift(record);
+    added.push(record);
+  });
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - 90);
+  const cutoffValue = getLocalDateInputValue(cutoff);
+  Object.keys(store.healthRunsSeen).forEach((key) => {
+    if (store.healthRunsSeen[key] < cutoffValue) delete store.healthRunsSeen[key];
+  });
+  return added;
+}
+
+// Težina uneta u Fit Tracker ide i u Zdravlje (ako je korisnik to dozvolio).
+function writeWeightToHealth(measurement) {
+  if (!isHealthKitConnected() || !measurement || !(toNumber(measurement.weightKg) > 0)) return;
+  nativeCallWithTimeout("FitHealth", "writeWeight", { kg: toNumber(measurement.weightKg), date: normalizeDateValue(measurement.date) || getTodayDateValue() }, 8000).then((result) => {
+    if (!result.ok) console.warn("[health] writeWeight", result.error || "timeout");
+  });
+}
+
+// Nove dozvole (puls za trčanje, upis težine) traže jedno novo pitanje onima
+// koji su Zdravlje povezali ranije. iOS pokaže samo ono što još nije odobreno.
+const HEALTHKIT_AUTH_VERSION = "2";
+async function upgradeHealthKitAuthorization() {
+  if (!isHealthKitConnected()) return;
+  let current = "";
+  try {
+    current = localStorage.getItem("ft-healthkit-auth") || "";
+  } catch (error) {
+    current = HEALTHKIT_AUTH_VERSION;
+  }
+  if (current === HEALTHKIT_AUTH_VERSION) return;
+  const result = await nativeCallWithTimeout("FitHealth", "requestAuthorization", {}, 120000);
+  if (result.ok) {
+    try {
+      localStorage.setItem("ft-healthkit-auth", HEALTHKIT_AUTH_VERSION);
+    } catch (error) {
+      /* pitaće ponovo sledeći put */
+    }
+    syncHealthKit({ days: 14, manual: true });
+  }
+}
+
 async function syncHealthKit({ days = 7, manual = false } = {}) {
   if (!isHealthKitConnected() || healthKitSyncing || !state.authUser || !state.authReady || isHydratingCloudState || state.syncConflict) {
     return null;
@@ -2541,6 +2783,18 @@ async function syncHealthKit({ days = 7, manual = false } = {}) {
         applyActivityImport(record);
         changed += 1;
       });
+    const newRuns = await importHealthKitRuns(Math.max(days, 14));
+    if (newRuns.length) {
+      changed += newRuns.length;
+      persist();
+      const latest = newRuns[newRuns.length - 1];
+      showFeedbackToast({
+        title: newRuns.length === 1 ? "Novo trčanje iz Zdravlja" : `${newRuns.length} nova trčanja iz Zdravlja`,
+        detail: `${formatDecimal(latest.distanceKm, 2)} km za ${formatRunDuration(latest.durationSec)}${latest.avgHr ? `, puls ${latest.avgHr}` : ""}. Tip promeni na Trčanju.`,
+        tone: "success",
+        duration: 4200,
+      });
+    }
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - 40);
     const cutoff = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, "0")}-${String(cutoffDate.getDate()).padStart(2, "0")}`;
@@ -2621,6 +2875,11 @@ async function connectHealthKit() {
     return;
   }
   setHealthKitConnected(true);
+  try {
+    localStorage.setItem("ft-healthkit-auth", HEALTHKIT_AUTH_VERSION);
+  } catch (error) {
+    /* nije bitno */
+  }
   setHealthKitStatus("Povezujem… (3/3 čitam podatke)");
   render();
   const outcome = await syncHealthKit({ days: 14, manual: true });
@@ -9483,7 +9742,7 @@ function renderNotificationsSection() {
       <p class="footer-note notifications-lead">${
         NATIVE_APP
           ? "Podsetnici stižu kao obaveštenja na ovom telefonu, tačno u minut, i kad je aplikacija zatvorena. Na vodi je dugme „+250 ml“, a na obroku „Pojedeno“. Zakazuju se za 4 dana unapred i osvežavaju kad otvoriš aplikaciju."
-          : "Podsetnici stižu na Telegram. Proveravaju se na svakih 10 minuta, pa poruka ume da kasni do 15 minuta."
+          : "Podsetnici stižu kao obaveštenja u iOS aplikaciji Fit Tracker. Podešavanja ovde važe i tamo, jer idu preko tvog naloga."
       }</p>
       ${renderNativeNotifyStatus()}
       <div class="settings-grid">
@@ -16926,6 +17185,22 @@ function renderRunningTab() {
       }
     </section>
 
+    ${
+      IS_NATIVE_IOS
+        ? `<section class="section running-health-note">
+            <p class="footer-note">${
+              isHealthKitConnected()
+                ? "Trčanja sa sata stižu sama iz Apple Zdravlja: distanca, vreme i puls. Tip i napomenu dopuni ikonicom za izmenu."
+                : "Poveži Apple Zdravlje i trčanja sa sata stižu sama, sa distancom, vremenom i pulsom."
+            }</p>
+            <div class="run-import-bar">${
+              isHealthKitConnected()
+                ? `<button class="ghost-button button-with-icon run-import-button" type="button" data-action="sync-health">${renderButtonContent("Proveri Zdravlje", "refresh")}</button>`
+                : `<button class="solid-button button-with-icon run-import-button" type="button" data-action="connect-health">${renderButtonContent("Poveži Zdravlje", "heart")}</button>`
+            }</div>
+          </section>`
+        : ""
+    }
     <details class="section form-collapse running-add-section" ${state.runImportDraft || editingRun || !(store.runs || []).length ? "open" : ""}>
       <summary>
         <span class="form-collapse-title">${editingRun ? "Izmeni trčanje" : "Dodaj trčanje"}</span>
@@ -18557,8 +18832,8 @@ function renderAccountSection() {
             ? renderSettingsRow({
                 title: "Apple Zdravlje",
                 text: isHealthKitConnected()
-                  ? "Povezano. Koraci, aktivne kalorije, vežbanje, san i težina stižu sami (samo čitanje)."
-                  : "Koraci, aktivne kalorije, vežbanje, san i težina iz Zdravlja, bez ručnog unosa. Fit Tracker samo čita.",
+                  ? "Povezano. Koraci, aktivne kalorije, vežbanje, san, težina i trčanja stižu sami. Težina koju upišeš ovde ide i u Zdravlje."
+                  : "Koraci, aktivne kalorije, vežbanje, san, težina i trčanja iz Zdravlja, bez ručnog unosa.",
                 actions: isHealthKitConnected()
                   ? `<button class="ghost-button button-with-icon" type="button" data-action="sync-health">${renderButtonContent("Osveži", "refresh")}</button>
                      <button class="ghost-button" type="button" data-action="disconnect-health">Odvoji</button>`
@@ -18566,9 +18841,19 @@ function renderAccountSection() {
               })
             : ""
         }
+        ${
+          NATIVE_APP && nativeBiometry.available
+            ? renderSettingsRow({
+                title: "Zaključavanje aplikacije",
+                badge: isAppLockEnabled() ? "uključeno" : "",
+                text: `Posle više od minuta van aplikacije traži se ${getBiometryLabel()}. Važi samo na ovom telefonu.`,
+                actions: `<button class="ghost-button" type="button" data-action="toggle-app-lock">${isAppLockEnabled() ? "Isključi" : `Uključi ${escapeHtml(getBiometryLabel())}`}</button>`,
+              })
+            : ""
+        }
         ${renderSettingsRow({
           title: "Obaveštenja",
-          text: `Satnica obroka i podsetnici (obroci, voda, trening, rezime dana) ${NATIVE_APP ? "kao obaveštenja na telefonu" : "na Telegram"}.`,
+          text: `Satnica obroka i podsetnici (obroci, voda, trening, rezime dana) kao obaveštenja na telefonu.`,
           actions: `<button class="ghost-button button-with-icon" type="button" data-action="set-goals-view" data-view="obavestenja">${renderButtonContent("Otvori obaveštenja", "go")}</button>`,
         })}
         ${renderSettingsRow({
@@ -24396,8 +24681,13 @@ async function handleDocumentClick(event) {
     return;
   }
 
+  if (action === "toggle-app-lock") {
+    toggleAppLock();
+    return;
+  }
+
   if (action === "open-app-settings" || action === "open-health-app") {
-    nativeCallWithTimeout("FitHealth", "openSystem", { target: action === "open-health-app" ? "health" : "settings" }, 4000).then((result) => {
+    nativeCallWithTimeout("FitApp", "openSystem", { target: action === "open-health-app" ? "health" : "settings" }, 4000).then((result) => {
       if (!result.ok || result.value?.opened === false) {
         showFeedbackToast({
           title: "Ne mogu da otvorim",
@@ -26597,6 +26887,7 @@ async function handleSubmit(event) {
     }
     state.quickWeightOpen = false;
     persist();
+    writeWeightToHealth(measurement);
     queuePendingUndo(`Težina sačuvana: ${formatDecimal(weightKg, 1)} kg (danas).`, () => {
       store.measurements = store.measurements.filter((entry) => entry.id !== measurement.id);
       store.profile.weightKg = previousProfileWeight;
@@ -26718,6 +27009,7 @@ async function handleSubmit(event) {
       photoRecords.forEach((photo) => idbDeletePhoto(photo.id));
       return;
     }
+    if (!previousRecord) writeWeightToHealth(measurement);
 
     state.editingMeasurementId = "";
     event.target.reset();
@@ -28005,6 +28297,8 @@ onAuthStateChanged(firebaseAuth, async (user) => {
   hideNativeSplash();
   scheduleNativeNotifications(0);
   applyPendingNotificationAction();
+  drainNativeActions();
+  upgradeHealthKitAuthorization();
 });
 
 render();

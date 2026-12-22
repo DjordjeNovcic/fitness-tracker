@@ -22921,3 +22921,55 @@ html.is-native-ios :is(button, [role="button"], a[href], .chip):not(.tab-bar-ite
 .native-notify-status .ghost-button {
   flex: 0 0 auto;
 }
+
+/* iOS: zaključan ekran (Face ID). Prekriva i snimak u prebacivaču aplikacija. */
+.app-lock {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg, #f4f5f2);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+
+html[data-theme="dark"] .app-lock {
+  background: var(--bg, #101615);
+}
+
+.app-lock-card {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.app-lock-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 18px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.app-lock-title {
+  font-size: 1.1rem;
+  color: var(--ink);
+}
+
+.app-lock-button {
+  min-width: 220px;
+}
+
+html.is-app-locked body {
+  overflow: hidden;
+}
+
+.running-health-note .footer-note {
+  margin: 0;
+}
+
+.running-health-note .run-import-bar {
+  margin-top: 10px;
+}

@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 import Capacitor
 import HealthKit
 
@@ -15,7 +14,8 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "isAvailable", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestAuthorization", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readDays", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openSystem", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "readRuns", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "writeWeight", returnType: CAPPluginReturnPromise)
     ]
 
     private let healthStore = HKHealthStore()
@@ -33,7 +33,7 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     private var readTypes: Set<HKObjectType> {
         var types = Set<HKObjectType>()
         let quantities: [HKQuantityTypeIdentifier] = [
-            .stepCount, .activeEnergyBurned, .appleExerciseTime, .distanceWalkingRunning, .bodyMass
+            .stepCount, .activeEnergyBurned, .appleExerciseTime, .distanceWalkingRunning, .bodyMass, .heartRate
         ]
         for id in quantities {
             if let type = HKObjectType.quantityType(forIdentifier: id) {
@@ -50,19 +50,13 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         return types
     }
 
-    /// Otvara Podešavanja aplikacije (dozvole za obaveštenja) ili app Zdravlje.
-    @objc func openSystem(_ call: CAPPluginCall) {
-        let target = call.getString("target") ?? "settings"
-        let address = target == "health" ? "x-apple-health://" : UIApplication.openSettingsURLString
-        DispatchQueue.main.async {
-            guard let url = URL(string: address) else {
-                call.resolve(["opened": false])
-                return
-            }
-            UIApplication.shared.open(url, options: [:]) { opened in
-                call.resolve(["opened": opened])
-            }
+    /// Jedino što se upisuje: težina koju korisnik unese u Fit Tracker.
+    private var shareTypes: Set<HKSampleType> {
+        var types = Set<HKSampleType>()
+        if let mass = HKObjectType.quantityType(forIdentifier: .bodyMass) {
+            types.insert(mass)
         }
+        return types
     }
 
     @objc func isAvailable(_ call: CAPPluginCall) {
@@ -75,10 +69,11 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         let types = readTypes
+        let share = shareTypes
         // Prozor za dozvolu prikazuje sistem; poziv ide sa glavne niti, jer
         // Capacitor plugin metode inače stižu na pozadinskoj niti.
         DispatchQueue.main.async {
-            self.healthStore.requestAuthorization(toShare: nil, read: types) { success, error in
+            self.healthStore.requestAuthorization(toShare: share, read: types) { success, error in
                 if let error = error {
                     call.reject(error.localizedDescription, "AUTHORIZATION", error)
                     return
@@ -234,6 +229,100 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             call.resolve(["days": days])
         }
+    }
+
+    /// { kg, date: "yyyy-MM-dd" } → upis težine u Zdravlje (danas: sada, ranije: podne).
+    @objc func writeWeight(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable(),
+              let massType = HKObjectType.quantityType(forIdentifier: .bodyMass) else {
+            call.reject("Zdravlje nije dostupno.", "UNAVAILABLE")
+            return
+        }
+        let kg = call.getDouble("kg") ?? 0
+        guard kg >= 25, kg <= 350 else {
+            call.reject("Neispravna težina.", "VALUE")
+            return
+        }
+        guard healthStore.authorizationStatus(for: massType) == .sharingAuthorized else {
+            call.resolve(["saved": false, "reason": "not-authorized"])
+            return
+        }
+        var when = Date()
+        if let dateText = call.getString("date"), let day = dayFormatter.date(from: dateText),
+           !Calendar.current.isDateInToday(day) {
+            when = Calendar.current.date(byAdding: .hour, value: 12, to: day) ?? day
+        }
+        let sample = HKQuantitySample(
+            type: massType,
+            quantity: HKQuantity(unit: HKUnit.gramUnit(with: .kilo), doubleValue: kg),
+            start: when,
+            end: when
+        )
+        healthStore.save(sample) { success, error in
+            if let error = error {
+                call.reject(error.localizedDescription, "SAVE", error)
+                return
+            }
+            call.resolve(["saved": success])
+        }
+    }
+
+    /// { days: 14 } → { runs: [{ id, date, start, durationSec, distanceKm, kcal, avgHr, maxHr }] }
+    @objc func readRuns(_ call: CAPPluginCall) {
+        guard HKHealthStore.isHealthDataAvailable() else {
+            call.reject("Zdravlje nije dostupno na ovom uređaju.", "UNAVAILABLE")
+            return
+        }
+        let dayCount = max(1, min(60, call.getInt("days", 14)))
+        let now = Date()
+        let start = Calendar.current.date(byAdding: .day, value: -dayCount, to: Calendar.current.startOfDay(for: now)) ?? now
+        let range = HKQuery.predicateForSamples(withStart: start, end: now, options: [])
+        let running = HKQuery.predicateForWorkouts(with: .running)
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [range, running])
+        let sort = NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: true)
+        let formatter = dayFormatter
+        let isoFormatter = ISO8601DateFormatter()
+        let query = HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: predicate, limit: 200, sortDescriptors: [sort]) { _, results, error in
+            if let error = error {
+                call.reject(error.localizedDescription, "QUERY", error)
+                return
+            }
+            var runs: [[String: Any]] = []
+            for case let workout as HKWorkout in results ?? [] {
+                var item: [String: Any] = [
+                    "id": workout.uuid.uuidString,
+                    "date": formatter.string(from: workout.startDate),
+                    "start": isoFormatter.string(from: workout.startDate),
+                    "durationSec": Int(workout.duration.rounded())
+                ]
+                if let km = FitHealthPlugin.workoutDistanceKm(workout), km > 0 {
+                    item["distanceKm"] = km
+                }
+                if let kcal = FitHealthPlugin.workoutKcal(workout), kcal > 0 {
+                    item["kcal"] = Int(kcal.rounded())
+                }
+                if #available(iOS 16.0, *),
+                   let hrType = HKQuantityType.quantityType(forIdentifier: .heartRate),
+                   let stats = workout.statistics(for: hrType) {
+                    let bpm = HKUnit.count().unitDivided(by: HKUnit.minute())
+                    if let avg = stats.averageQuantity() { item["avgHr"] = Int(avg.doubleValue(for: bpm).rounded()) }
+                    if let max = stats.maximumQuantity() { item["maxHr"] = Int(max.doubleValue(for: bpm).rounded()) }
+                }
+                runs.append(item)
+            }
+            call.resolve(["runs": runs])
+        }
+        healthStore.execute(query)
+    }
+
+    private static func workoutDistanceKm(_ workout: HKWorkout) -> Double? {
+        if #available(iOS 16.0, *) {
+            if let type = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning),
+               let sum = workout.statistics(for: type)?.sumQuantity() {
+                return sum.doubleValue(for: HKUnit.meterUnit(with: .kilo))
+            }
+        }
+        return workout.totalDistance?.doubleValue(for: HKUnit.meterUnit(with: .kilo))
     }
 
     private func dailySums(_ id: HKQuantityTypeIdentifier, unit: HKUnit, start: Date, end: Date, completion: @escaping ([String: Double]) -> Void) {

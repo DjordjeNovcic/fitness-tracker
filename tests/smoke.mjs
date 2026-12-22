@@ -289,6 +289,7 @@ async function checkNative() {
   });
   await page.addInitScript(() => {
     window.__nativeCalls = [];
+    window.__pendingActions = [];
     window.Capacitor = {
       isNativePlatform: () => true,
       getPlatform: () => "ios",
@@ -298,6 +299,17 @@ async function checkNative() {
         if (method === "getPending") return Promise.resolve({ notifications: [] });
         if (plugin === "FitHealth" && method === "isAvailable") return Promise.resolve({ available: true });
         if (plugin === "FitHealth" && method === "requestAuthorization") return Promise.resolve({ requested: true });
+        if (plugin === "FitApp" && method === "biometryType") return Promise.resolve({ type: "faceID", available: true });
+        if (plugin === "FitApp" && method === "takePendingActions") {
+          const actions = window.__pendingActions || [];
+          window.__pendingActions = [];
+          return Promise.resolve({ actions });
+        }
+        if (plugin === "FitHealth" && method === "readRuns") {
+          const date = new Date();
+          const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+          return Promise.resolve({ runs: [{ id: "HK-RUN-1", date: key, start: date.toISOString(), durationSec: 1834, distanceKm: 5.234, avgHr: 151, maxHr: 172 }] });
+        }
         if (plugin === "FitHealth" && method === "readDays") {
           const day = (offset) => {
             const date = new Date();
@@ -372,6 +384,20 @@ async function checkNative() {
       if (!/9\.100|9\s?100/.test(past.steps)) fail(label, `pločica Koraci za juče: ${past.steps}`);
     }
   }
+  // Siri/Prečica: radnja iz reda se primeni posle učitavanja.
+  await page.evaluate(() => {
+    window.__pendingActions = ["coffee-1"];
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(500);
+  const drained = await page.evaluate(() => !(window.__pendingActions || []).length && /\+1 kafa/.test(document.querySelector(".feedback-toast")?.textContent || ""));
+  if (!drained) fail(label, "radnje iz Siri/Prečica se ne preuzimaju");
+  // Trčanje iz Zdravlja: novo trčanje je upisano i vidi se na Trčanju.
+  await page.evaluate(() => (location.hash = "running"));
+  await page.waitForTimeout(600);
+  const running = await page.evaluate(() => document.querySelector("main")?.textContent || document.body.textContent || "");
+  if (!/5[,.]23 km|5[,.]2 km/.test(running)) fail(label, "trčanje iz Zdravlja nije upisano");
+  if (!/Trčanja sa sata stižu sama/.test(running)) fail(label, "nema napomene o trčanju iz Zdravlja");
   // Voda: podsetnici sa dugmetom „+250 ml“ i registrovane radnje.
   await page.evaluate(() => (location.hash = "goals"));
   await page.waitForTimeout(400);
