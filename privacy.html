@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="sr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fit Tracker · Privatnost i podrška</title>
+    <meta name="description" content="Politika privatnosti i podrška za aplikaciju Fit Tracker." />
+    <link rel="icon" href="./icons/icon-192.png" sizes="192x192" type="image/png" />
+    <style>
+      :root { color-scheme: light dark; --bg: #F4F5F2; --surface: #FFFFFF; --ink: #182522; --muted: #566762; --line: #DCE3E0; --accent: #17657A; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #101719; --surface: #192326; --ink: #F3F7F5; --muted: #B4C3BF; --line: #394A4D; --accent: #74C7DE; } }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; }
+      main { max-width: 720px; margin: 0 auto; padding: calc(32px + env(safe-area-inset-top)) 20px 56px; }
+      header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+      header img { width: 52px; height: 52px; border-radius: 12px; }
+      h1 { font-size: 28px; line-height: 1.2; margin: 0; }
+      .lead { color: var(--muted); margin: 2px 0 0; }
+      section { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 20px 22px; margin: 0 0 14px; }
+      h2 { font-size: 19px; margin: 0 0 8px; }
+      p, li { margin: 0 0 8px; }
+      ul { padding-left: 20px; margin: 0; }
+      a { color: var(--accent); }
+      .muted { color: var(--muted); font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="./icons/icon-192.png" alt="" />
+        <div>
+          <h1>Fit Tracker</h1>
+          <p class="lead">Privatnost i podrška</p>
+        </div>
+      </header>
+
+      <section>
+        <h2>Ukratko</h2>
+        <p>Fit Tracker čuva tvoje podatke samo da bi aplikacija radila: plan ishrane, trening, navike i napredak. Nema reklama, analitike ni praćenja. Podaci se ne prodaju i ne dele sa trećim licima radi marketinga.</p>
+      </section>
+
+      <section>
+        <h2>Šta se čuva</h2>
+        <ul>
+          <li><b>Nalog:</b> adresa e-pošte i lozinka (lozinku čuva Google Firebase Authentication, aplikacija je ne vidi). E-pošta služi samo za prijavu i obnovu lozinke.</li>
+          <li><b>Profil i ciljevi:</b> pol, godine, visina, težina, nivo aktivnosti i kalorijski cilj.</li>
+          <li><b>Zdravlje i kondicija:</b> plan obroka, namirnice i recepti, unos vode, trening i trčanje, koraci, san, rutina i navike, merenja tela.</li>
+          <li><b>Slike napretka i recepata:</b> samo one koje sam dodaš.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Gde se čuva</h2>
+        <p>U bazi Google Firebase (Cloud Firestore), pod tvojim nalogom. Pravila baze dozvoljavaju čitanje i izmenu samo tvom nalogu. Kopija stoji i na tvom uređaju, da aplikacija radi bez interneta.</p>
+      </section>
+
+      <section>
+        <h2>Kamera, slike i obaveštenja</h2>
+        <ul>
+          <li><b>Kamera</b> se koristi samo kad je sam uključiš: za skeniranje barkoda i za slike napretka. Snimak kamere se ne čuva niti šalje.</li>
+          <li><b>Galerija:</b> aplikacija vidi samo slike koje izabereš.</li>
+          <li><b>Obaveštenja</b> (obroci, voda, trening, rezime dana) u iOS aplikaciji se zakazuju na samom telefonu. Ne prolaze kroz server.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>Deljeni proizvodi</h2>
+        <p>Kad skeniraš barkod, naziv proizvoda i vrednosti na 100 g idu u zajednički spisak koji pomaže drugim korisnicima, uz anonimni broj naloga, bez imena i e-pošte. Ovo se isključuje u Ciljevi → Nalog → Deljeni proizvodi. Barkod se proverava i u otvorenoj bazi Open Food Facts.</p>
+      </section>
+
+      <section>
+        <h2>Brisanje podataka</h2>
+        <p>U aplikaciji: Ciljevi → Nalog → <b>Obriši nalog</b>. Time se trajno brišu nalog, svi podaci i slike, i sa servera i sa uređaja. Skenirani proizvodi u zajedničkom spisku ostaju, bez veze sa obrisanim nalogom.</p>
+      </section>
+
+      <section id="podrska">
+        <h2>Podrška</h2>
+        <p>Ako nešto ne radi ili imaš predlog, javi se preko stranice aplikacije u App Store-u (Podrška za aplikaciju) ili otvori prijavu na <a href="https://github.com/DjordjeNovcic/fitness-tracker/issues">GitHub-u</a>.</p>
+        <p>Fit Tracker ne daje medicinske savete. Za ishranu i trening uz zdravstvene tegobe posavetuj se sa lekarom.</p>
+      </section>
+
+      <p class="muted">Poslednja izmena: decembar 2026.</p>
+    </main>
+  </body>
+</html>

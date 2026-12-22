@@ -1,0 +1,24 @@
+{
+  "name": "fit-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fit Tracker: web app (GitHub Pages) i iOS app (Capacitor).",
+  "scripts": {
+    "build": "bash scripts/build-site.sh",
+    "ios:sync": "bash scripts/build-site.sh && npx cap sync ios",
+    "ios:open": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/core": "^8.0.0",
+    "@capacitor/haptics": "^8.0.0",
+    "@capacitor/ios": "^8.0.0",
+    "@capacitor/keyboard": "^8.0.0",
+    "@capacitor/local-notifications": "^8.0.0",
+    "@capacitor/splash-screen": "^8.0.0",
+    "@capacitor/status-bar": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0"
+  }
+}

@@ -34,7 +34,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       # app.js, styles.css i data/*.js se sabijaju (≈40% manje preko mreže);
       # u repou ostaju čitljivi. Vidi scripts/build-site.sh.

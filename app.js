@@ -2,8 +2,11 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/fireba
 import {
   createUserWithEmailAndPassword,
   deleteUser,
+  browserLocalPersistence,
   EmailAuthProvider,
   getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
   onAuthStateChanged,
   reauthenticateWithCredential,
   sendPasswordResetEmail,
@@ -847,6 +850,7 @@ function prefersReducedMotion() {
 
 // Kratka vibracija na čekiranje (Android; iOS je ignoriše).
 function hapticTap() {
+  if (nativeHaptic("light")) return;
   try {
     if (navigator.vibrate && !prefersReducedMotion()) navigator.vibrate(8);
   } catch (error) {
@@ -864,6 +868,7 @@ function syncThemeColor() {
   const onPlanBlock =
     Boolean(state.authUser) && state.authReady && !shouldShowOnboarding() && state.activeTab === "plan" && window.innerWidth > 720;
   const color = onPlanBlock ? "#073C49" : dark ? "#101719" : "#F4F5F2";
+  syncNativeStatusBar(dark);
   if (meta.getAttribute("content") !== color) meta.setAttribute("content", color);
 }
 
@@ -880,8 +885,274 @@ let heroScrollFrame = 0;
 let lastHeaderScrollY = 0;
 const externalScriptPromises = new Map();
 
+// ---------------------------------------------------------------------------
+// iOS aplikacija (Capacitor). Isti app.js radi i na webu i u nativnoj ljusci:
+// tamo window.Capacitor postoji pre ovog fajla, pa se ovde pale nativne
+// stvari (haptika, statusna traka, splash, lokalna obaveštenja). Plugin-i se
+// zovu direktno preko mosta (nativePromise), bez bundlera i bez @capacitor/core
+// u web paketu. Na webu je NATIVE_APP null i sve ovo je no-op.
+// ---------------------------------------------------------------------------
+const NATIVE_APP = (() => {
+  try {
+    const cap = window.Capacitor;
+    return cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform() ? cap : null;
+  } catch (error) {
+    return null;
+  }
+})();
+const IS_NATIVE_IOS = Boolean(NATIVE_APP && NATIVE_APP.getPlatform?.() === "ios");
+if (NATIVE_APP) {
+  document.documentElement.classList.add("is-native");
+  if (IS_NATIVE_IOS) document.documentElement.classList.add("is-native-ios");
+}
+
+function nativeCall(plugin, method, options = {}) {
+  if (!NATIVE_APP || typeof NATIVE_APP.nativePromise !== "function") return Promise.resolve(null);
+  try {
+    return NATIVE_APP.nativePromise(plugin, method, options).catch((error) => {
+      console.warn(`[native] ${plugin}.${method}`, error?.message || error);
+      return null;
+    });
+  } catch (error) {
+    return Promise.resolve(null);
+  }
+}
+
+function nativeListen(plugin, eventName, callback) {
+  if (!NATIVE_APP || typeof NATIVE_APP.nativeCallback !== "function") return;
+  try {
+    NATIVE_APP.nativeCallback(plugin, "addListener", { eventName }, (data) => callback(data || {}));
+  } catch (error) {
+    /* plugin nije dostupan */
+  }
+}
+
+// Taptic Engine: light = čekiranje/tap, selection = promena taba ili izbora,
+// success/warning/error = ishod radnje. Na webu vraća false (pa ide vibrate).
+function nativeHaptic(kind = "light") {
+  if (!NATIVE_APP) return false;
+  if (kind === "success" || kind === "warning" || kind === "error") {
+    nativeCall("Haptics", "notification", { type: kind.toUpperCase() });
+  } else if (kind === "selection") {
+    nativeCall("Haptics", "selectionStart").then(() => nativeCall("Haptics", "selectionChanged")).then(() => nativeCall("Haptics", "selectionEnd"));
+  } else {
+    nativeCall("Haptics", "impact", { style: kind === "medium" ? "MEDIUM" : kind === "heavy" ? "HEAVY" : "LIGHT" });
+  }
+  return true;
+}
+
+let nativeStatusBarStyle = "";
+function syncNativeStatusBar(dark) {
+  if (!NATIVE_APP) return;
+  // Style.Dark = svetao tekst (za tamnu podlogu), Style.Light = taman tekst.
+  const style = dark ? "DARK" : "LIGHT";
+  if (style === nativeStatusBarStyle) return;
+  nativeStatusBarStyle = style;
+  nativeCall("StatusBar", "setStyle", { style });
+}
+
+let nativeSplashHidden = false;
+function hideNativeSplash() {
+  if (!NATIVE_APP || nativeSplashHidden) return;
+  nativeSplashHidden = true;
+  nativeCall("SplashScreen", "hide", { fadeOutDuration: 220 });
+}
+
+// --- Lokalna obaveštenja (zamena za Telegram/Blaze u iOS aplikaciji) --------
+// Ista podešavanja (Ciljevi → Obaveštenja) se prevode u obaveštenja zakazana
+// na samom telefonu. Obroci i trening nose sadržaj dana, pa se zakazuju po
+// datumu za narednih NATIVE_NOTIFY_DAYS dana i osvežavaju se na svaku izmenu
+// i povratak u app; voda i rezime su svakodnevni (ponavljaju se sami).
+// iOS drži najviše 64 zakazana obaveštenja — ovde ih je najviše ~45.
+const NATIVE_NOTIFY_DAYS = 4;
+const NATIVE_NOTIFY_ID_BASE = 7000;
+let nativeNotifyTimer = 0;
+let nativeNotifySignature = "";
+
+function getWeekTrackForDate(date) {
+  const mondayUtc = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate() - ((date.getDay() + 6) % 7));
+  const weeksSinceEpoch = Math.floor(Math.round((mondayUtc - WEEK_TRACK_EPOCH_MONDAY_UTC) / DAY_IN_MS) / 7);
+  return ((weeksSinceEpoch % 2) + 2) % 2;
+}
+
+function parseClockMinutes(value) {
+  const match = /^(\d{2}):(\d{2})$/.exec(String(value || ""));
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+function formatLeadLabel(minutes) {
+  if (!minutes) return "";
+  return minutes >= 60 ? `za ${formatDecimal(minutes / 60, 1)} h` : `za ${minutes} min`;
+}
+
+function buildNativeNotifications() {
+  if (!state.authUser) return [];
+  const settings = getNotificationSettings();
+  const list = [];
+  const nowMs = Date.now();
+  let nextId = NATIVE_NOTIFY_ID_BASE;
+  const push = (notification) => list.push({ id: nextId++, ...notification });
+  const atDay = (day, minutes) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes, 0, 0);
+
+  for (let offset = 0; offset < NATIVE_NOTIFY_DAYS; offset += 1) {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() + offset);
+    const weekday = WEEKDAYS[(day.getDay() + 6) % 7];
+    const weekTrack = getWeekTrackForDate(day);
+
+    if (settings.meals.on) {
+      const entries = getPlanEntriesForDay(weekday, weekTrack);
+      Object.entries(store.mealSchedule?.times || {})
+        .map(([label, time]) => [normalizeMealLabel(label), time, parseClockMinutes(time)])
+        .filter(([, , minutes]) => minutes !== null)
+        .sort((a, b) => a[2] - b[2])
+        .forEach(([label, time, minutes]) => {
+          const mealEntries = entries.filter((entry) => entry.mealLabel === label);
+          // Prazan obrok nema podsetnik; današnji već pojeden takođe.
+          if (!mealEntries.length || (offset === 0 && mealEntries.every((entry) => entry.done))) return;
+          const at = atDay(day, minutes - settings.meals.leadMinutes);
+          if (at.getTime() <= nowMs + 30000) return;
+          const kcal = mealEntries.reduce((sum, entry) => sum + toNumber(entry.totals?.kcal), 0);
+          const names = mealEntries.map((entry) => entry.recipeName || entry.foodName || entry.food?.name).filter(Boolean);
+          const unique = [...new Set(names)];
+          const lead = formatLeadLabel(settings.meals.leadMinutes);
+          push({
+            title: `${getMealDisplayParts(label).title || label} · ${time}${lead ? ` (${lead})` : ""}`,
+            body: `${unique.slice(0, 4).join(", ")}${unique.length > 4 ? ` i još ${unique.length - 4}` : ""} · ≈ ${Math.round(kcal)} kcal`,
+            schedule: { at, allowWhileIdle: true },
+            extra: { tab: "plan" },
+            threadIdentifier: "obroci",
+          });
+        });
+    }
+
+    if (settings.training.on) {
+      const templates = getTrainingForDay(weekday, weekTrack);
+      const minutes = parseClockMinutes(settings.training.time);
+      if (templates.length && minutes !== null) {
+        const at = atDay(day, minutes - settings.training.leadMinutes);
+        if (at.getTime() > nowMs + 30000) {
+          const lead = formatLeadLabel(settings.training.leadMinutes);
+          push({
+            title: `Danas imaš trening u ${settings.training.time}${lead ? ` (${lead})` : ""}`,
+            body: `${templates
+              .map((template) => {
+                const count = Array.isArray(template.exercises) ? template.exercises.length : 0;
+                return `${template.name || "Trening"}${count ? ` · ${count} ${count === 1 ? "vežba" : count < 5 ? "vežbe" : "vežbi"}` : ""}`;
+              })
+              .join(", ")}. Ajde, odradi ga!`,
+            schedule: { at, allowWhileIdle: true },
+            extra: { tab: "training" },
+            threadIdentifier: "trening",
+          });
+        }
+      }
+    }
+  }
+
+  if (settings.water.on) {
+    const from = parseClockMinutes(settings.water.from) ?? 9 * 60;
+    const to = parseClockMinutes(settings.water.to) ?? 21 * 60;
+    const every = settings.water.everyMinutes || 120;
+    const goalLiters = formatDecimal((toNumber(store.goals?.waterMl) || 2500) / 1000, 1);
+    for (let minute = from + every; minute <= to; minute += every) {
+      push({
+        title: "Popij vode",
+        body: `Čaša vode sad. Dnevni cilj je ${goalLiters} L, upiši šta si popio.`,
+        schedule: { on: { hour: Math.floor(minute / 60), minute: minute % 60 }, allowWhileIdle: true },
+        extra: { tab: "plan" },
+        threadIdentifier: "voda",
+      });
+    }
+  }
+
+  if (settings.summary.on) {
+    const minutes = parseClockMinutes(settings.summary.time);
+    if (minutes !== null) {
+      push({
+        title: "Rezime dana",
+        body: "Kako je prošao dan? Pogledaj kalorije, makroe, vodu i korake.",
+        schedule: { on: { hour: Math.floor(minutes / 60), minute: minutes % 60 }, allowWhileIdle: true },
+        extra: { tab: "plan" },
+        threadIdentifier: "rezime",
+      });
+    }
+  }
+
+  return list.slice(0, 60);
+}
+
+function scheduleNativeNotifications(delay = 1500) {
+  if (!NATIVE_APP) return;
+  window.clearTimeout(nativeNotifyTimer);
+  nativeNotifyTimer = window.setTimeout(() => {
+    syncNativeNotifications().catch((error) => console.warn("[native] notifications", error));
+  }, delay);
+}
+
+async function syncNativeNotifications() {
+  if (!NATIVE_APP) return;
+  const list = buildNativeNotifications();
+  const signature = JSON.stringify(list);
+  if (signature === nativeNotifySignature) return;
+  const pending = await nativeCall("LocalNotifications", "getPending");
+  const ours = (pending?.notifications || []).filter((item) => Number(item.id) >= NATIVE_NOTIFY_ID_BASE).map((item) => ({ id: Number(item.id) }));
+  if (ours.length) await nativeCall("LocalNotifications", "cancel", { notifications: ours });
+  if (list.length) {
+    const permission = await nativeCall("LocalNotifications", "checkPermissions");
+    // Bez dozvole se ništa ne zakazuje; dozvola se traži tek kad korisnik
+    // sam uključi neki podsetnik (requestNativeNotifyPermission).
+    if (permission?.display !== "granted") return;
+    await nativeCall("LocalNotifications", "schedule", { notifications: list });
+  }
+  nativeNotifySignature = signature;
+}
+
+async function requestNativeNotifyPermission() {
+  if (!NATIVE_APP) return true;
+  const current = await nativeCall("LocalNotifications", "checkPermissions");
+  if (current?.display === "granted") return true;
+  const result = current?.display === "denied" ? current : await nativeCall("LocalNotifications", "requestPermissions");
+  if (result?.display === "granted") return true;
+  showFeedbackToast({
+    title: "Obaveštenja su isključena",
+    detail: "Uključi ih u Podešavanjima iPhone-a → Fit Tracker → Obaveštenja.",
+    tone: "info",
+    duration: 6000,
+  });
+  return false;
+}
+
+function initNativeApp() {
+  if (!NATIVE_APP) return;
+  // „Gotovo“ iznad tastature: brojčana tastatura na iOS-u nema Enter.
+  nativeCall("Keyboard", "setAccessoryBarVisible", { isVisible: true });
+  syncNativeStatusBar(document.documentElement.dataset.theme === "dark");
+  // Tap na obaveštenje otvara odgovarajući tab.
+  nativeListen("LocalNotifications", "localNotificationActionPerformed", (event) => {
+    const tab = event?.notification?.extra?.tab;
+    if (tab && state.authUser && tab !== state.activeTab) {
+      tabScrollPositions[state.activeTab] = window.scrollY;
+      state.activeTab = tab;
+      state.navMenuOpen = false;
+      render();
+      window.scrollTo(0, 0);
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") scheduleNativeNotifications(300);
+  });
+  // Ako nešto zapne pri pokretanju, splash ne sme da ostane zauvek.
+  window.setTimeout(hideNativeSplash, 4000);
+}
+
 const firebaseApp = initializeApp(FIREBASE_CONFIG);
-const firebaseAuth = getAuth(firebaseApp);
+// U WKWebView-u (capacitor://) getAuth ume da zaglavi na popup/redirect
+// resolveru, pa nativna app bira perzistenciju ručno.
+const firebaseAuth = NATIVE_APP
+  ? initializeAuth(firebaseApp, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })
+  : getAuth(firebaseApp);
 const firebaseDb = getFirestore(firebaseApp);
 
 function cloneSeed() {
@@ -2324,6 +2595,7 @@ function persist(rollback) {
   const savedLocal = persistLocal(rollback);
   if (savedLocal) {
     scheduleCloudPersist();
+    scheduleNativeNotifications();
   }
   return savedLocal;
 }
@@ -8883,7 +9155,11 @@ function renderNotificationsSection() {
   return `
     <section class="section notifications-section">
       ${renderSectionLead("Obaveštenja", "")}
-      <p class="footer-note notifications-lead">Podsetnici stižu na Telegram. Proveravaju se na svakih 10 minuta, pa poruka ume da kasni do 15 minuta.</p>
+      <p class="footer-note notifications-lead">${
+        NATIVE_APP
+          ? "Podsetnici stižu kao obaveštenja na ovom telefonu, i kad je aplikacija zatvorena. Obroci i trening se zakazuju za naredne dane svaki put kad otvoriš aplikaciju."
+          : "Podsetnici stižu na Telegram. Proveravaju se na svakih 10 minuta, pa poruka ume da kasni do 15 minuta."
+      }</p>
       <div class="settings-grid">
         <article class="status-summary-card notify-card">
           <div class="status-summary-copy">
@@ -8910,7 +9186,11 @@ function renderNotificationsSection() {
         <article class="status-summary-card notify-card">
           <div class="status-summary-copy">
             <strong class="notify-card-title">${renderLineIcon("water")}Voda</strong>
-            <div class="footer-note">U zadatim razmacima proveri koliko si popio. Ako kasniš za ciljem (${formatDecimal(waterGoal / 1000, 1)} L, raspoređeno kroz dan), stiže „popij vode“. Ako si u planu, ćuti.</div>
+            <div class="footer-note">${
+              NATIVE_APP
+                ? `U zadatim razmacima stiže podsetnik da popiješ čašu vode (cilj ${formatDecimal(waterGoal / 1000, 1)} L dnevno).`
+                : `U zadatim razmacima proveri koliko si popio. Ako kasniš za ciljem (${formatDecimal(waterGoal / 1000, 1)} L, raspoređeno kroz dan), stiže „popij vode“. Ako si u planu, ćuti.`
+            }</div>
           </div>
           ${renderNotifyToggle("water.on", n.water.on, "Podseti me da pijem vodu")}
           <div class="notify-time-row">
@@ -8935,7 +9215,7 @@ function renderNotificationsSection() {
         <article class="status-summary-card notify-card">
           <div class="status-summary-copy">
             <strong class="notify-card-title">${renderLineIcon("summary")}Rezime dana</strong>
-            <div class="footer-note">Uveče: koliko si pojeo u odnosu na cilj, makroi, voda i koraci.</div>
+            <div class="footer-note">${NATIVE_APP ? "Uveče stiže podsetnik da pogledaš dan: kalorije u odnosu na cilj, makroi, voda i koraci." : "Uveče: koliko si pojeo u odnosu na cilj, makroi, voda i koraci."}</div>
           </div>
           ${renderNotifyToggle("summary.on", n.summary.on, "Pošalji mi rezime dana")}
           <div class="notify-time-row">${renderNotifyTime("summary.time", n.summary.time, "U koliko sati")}</div>
@@ -9760,6 +10040,7 @@ function confirmAction({ title, message = "", confirmLabel = "Potvrdi", cancelLa
 }
 
 function showFeedbackToast({ title, detail = "", tone = "success", duration = 2400 }) {
+  if (tone === "success" || tone === "error" || tone === "warning") nativeHaptic(tone);
   if (feedbackToastTimer) {
     window.clearTimeout(feedbackToastTimer);
     feedbackToastTimer = null;
@@ -10141,6 +10422,7 @@ function renderPrivacyList() {
               <li><b>Bez reklama i praćenja:</b> nema analitike ni kolačića za praćenje, a podaci se ne prodaju i ne dele.</li>
               <li><b>Skenirani proizvodi:</b> barkod, naziv i vrednosti na 100 g idu u zajednički spisak samo ako je „Deljeni proizvodi“ uključeno (uz anonimni broj naloga, bez imena i e-pošte). Barkod se proverava i u otvorenoj bazi Open Food Facts.</li>
               <li><b>Brisanje:</b> „Obriši nalog“ trajno briše nalog i sve podatke i slike. Skenirani proizvodi u zajedničkom spisku ostaju, bez veze sa nalogom koji više ne postoji.</li>
+              <li><a href="https://djordjenovcic.github.io/fitness-tracker/privacy.html" target="_blank" rel="noopener">Cela politika privatnosti</a></li>
             </ul>`;
 }
 
@@ -13047,13 +13329,8 @@ function applyMenuPreset(preset) {
 function exportMenuPreset(preset) {
   const payload = { type: MENU_EXPORT_TYPE, version: 1, ...preset };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
   const slug = normalizeLookupValue(preset.name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "jelovnik";
-  link.href = url;
-  link.download = `${slug}-${getLocalDateInputValue()}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
+  saveBlobAsFile(blob, `${slug}-${getLocalDateInputValue()}.json`);
 }
 
 function renderMenuPresetsTool() {
@@ -17847,12 +18124,12 @@ function renderAccountSection() {
         ${renderSettingsRow({
           title: "Nalog",
           text: "Plan, obroci, trening, rutina, merenja, ciljevi i slike su isti na telefonu i računaru.",
-          actions: `<button class="ghost-button button-with-icon" type="button" data-action="force-refresh" title="Povuci najnoviju verziju aplikacije">${renderButtonContent("Osveži aplikaciju", "refresh")}</button>
+          actions: `${NATIVE_APP ? "" : `<button class="ghost-button button-with-icon" type="button" data-action="force-refresh" title="Povuci najnoviju verziju aplikacije">${renderButtonContent("Osveži aplikaciju", "refresh")}</button>`}
             <button class="ghost-button signout-button button-with-icon" type="button" data-action="sign-out">${renderButtonContent("Odjavi se", "signout")}</button>`,
         })}
         ${renderSettingsRow({
           title: "Obaveštenja",
-          text: "Satnica obroka i podsetnici (obroci, voda, trening, rezime dana) na Telegram.",
+          text: `Satnica obroka i podsetnici (obroci, voda, trening, rezime dana) ${NATIVE_APP ? "kao obaveštenja na telefonu" : "na Telegram"}.`,
           actions: `<button class="ghost-button button-with-icon" type="button" data-action="set-goals-view" data-view="obavestenja">${renderButtonContent("Otvori obaveštenja", "go")}</button>`,
         })}
         ${renderSettingsRow({
@@ -20625,12 +20902,29 @@ async function exportData() {
     );
   }
   const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+  saveBlobAsFile(blob, `fit-tracker-backup-${getLocalDateInputValue()}.json`);
+}
+
+// Čuvanje fajla: na webu klasično preuzimanje; u iOS aplikaciji WKWebView ne
+// preuzima blob linkove, pa ide sistemski „Podeli“ (Sačuvaj u Fajlove, AirDrop…).
+async function saveBlobAsFile(blob, filename) {
+  if (NATIVE_APP && typeof navigator.share === "function" && typeof File === "function") {
+    const file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: filename });
+        return;
+      } catch (error) {
+        if (error?.name === "AbortError") return;
+      }
+    }
+  }
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `fit-tracker-backup-${getLocalDateInputValue()}.json`;
+  link.download = filename;
   link.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function getLabelControl(label) {
@@ -20793,6 +21087,7 @@ async function handleDocumentClick(event) {
       return;
     }
     tabScrollPositions[state.activeTab] = window.scrollY;
+    nativeHaptic("selection");
     state.tabEnter = true;
     state.activeTab = nextTab;
     state.lastTabInGroup = state.lastTabInGroup || {};
@@ -24944,6 +25239,10 @@ async function handleDocumentClick(event) {
     if (action === "set-notify-option") {
       render();
     }
+    // U iOS aplikaciji dozvola se traži tek kad korisnik uključi podsetnik.
+    if (NATIVE_APP && action === "toggle-notify" && settings[group][key] === true) {
+      requestNativeNotifyPermission().then((granted) => granted && scheduleNativeNotifications(0));
+    }
     return;
   }
 
@@ -27183,6 +27482,8 @@ onAuthStateChanged(firebaseAuth, async (user) => {
     state.authReady = true;
     state.syncStatus = "Prijavi se da bi se podaci sinhronizovali";
     render();
+    hideNativeSplash();
+    scheduleNativeNotifications(0);
     let accountJustDeleted = false;
     try {
       accountJustDeleted = sessionStorage.getItem("fit-tracker-account-deleted") === "1";
@@ -27218,9 +27519,12 @@ onAuthStateChanged(firebaseAuth, async (user) => {
   // Cold-start preko deep-linka iz Prečice (#import-run / #import-activity).
   consumeImportFromUrl();
   render();
+  hideNativeSplash();
+  scheduleNativeNotifications(0);
 });
 
 render();
+initNativeApp();
 // Migrate legacy photos out of the localStorage blob into IndexedDB and stitch
 // stored blobs back onto loaded records (covers the signed-out / local-only case;
 // the signed-in case is handled after cloud hydrate above).
@@ -27290,7 +27594,9 @@ document.addEventListener("touchcancel", () => {
   }
 });
 
-if ("serviceWorker" in navigator) {
+// U iOS aplikaciji nove verzije stižu preko App Store-a (WKWebView ionako
+// nema service worker na capacitor:// šemi).
+if ("serviceWorker" in navigator && !NATIVE_APP) {
   openAutoUpdateWindow();
   // iOS i Android vraćaju PWA iz pozadine bez ponovnog učitavanja, pa se
   // nova verzija proverava i pri svakom povratku u app.

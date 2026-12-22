@@ -22759,3 +22759,102 @@ html[data-day-dir]::view-transition-group(ft-sidebar) { animation-duration: 0.2s
   }
 }
 .chart-single-cta { margin-top: 12px; justify-self: start; }
+
+/* ============================================================
+   iOS aplikacija (Capacitor) — html.is-native-ios
+   Klasu postavlja index.html/app.js samo u nativnoj ljusci; web i PWA
+   ostaju kakvi jesu. Font: Manrope se tamo ne učitava, pa svaki
+   font-stack pada na sistemski SF Pro (-apple-system).
+   ============================================================ */
+html.is-native-ios {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+/* Nativni osećaj: UI tekst se ne selektuje i nema „lupa/kopiraj“ menija na
+   dugi pritisak; polja za unos i dalje rade normalno. */
+html.is-native-ios body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+html.is-native-ios :is(input, textarea, select, [contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+html.is-native-ios img {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+/* Pritisak kao na iOS-u: dugme kratko potamni umesto web hover stanja. */
+html.is-native-ios :is(button, [role="button"], a[href], .chip):not(.tab-bar-item):not(:disabled):active {
+  opacity: 0.62;
+}
+
+/* --- Tab bar: plutajuća staklena kapsula (iOS 26) --- */
+@media (max-width: 899px) {
+  html.is-native-ios {
+    --ios-tabbar-gap: max(8px, calc(env(safe-area-inset-bottom) - 12px));
+    --ios-tabbar-top: calc(var(--ios-tabbar-gap) + 62px);
+  }
+  html.is-native-ios:root[data-theme] .tab-bar {
+    left: 12px;
+    right: 12px;
+    bottom: var(--ios-tabbar-gap);
+    padding: 5px;
+    border: 0.5px solid rgba(255, 255, 255, 0.7);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.74);
+    -webkit-backdrop-filter: saturate(190%) blur(22px);
+    backdrop-filter: saturate(190%) blur(22px);
+    box-shadow:
+      0 0 0 0.5px rgba(24, 37, 34, 0.1),
+      0 10px 30px rgba(16, 32, 30, 0.14),
+      inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  }
+  html.is-native-ios:root[data-theme="dark"] .tab-bar {
+    border-color: rgba(255, 255, 255, 0.1);
+    background: rgba(30, 41, 44, 0.74);
+    box-shadow:
+      0 0 0 0.5px rgba(0, 0, 0, 0.5),
+      0 10px 30px rgba(0, 0, 0, 0.4),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  html.is-native-ios:root[data-theme] .tab-bar-inner {
+    max-width: none;
+    gap: 0;
+  }
+  html.is-native-ios:root[data-theme] .tab-bar-item {
+    min-height: 52px;
+    padding: 4px 2px 3px;
+    gap: 1px;
+    border-radius: 999px;
+    transition: background-color 0.2s ease, color 0.2s ease, transform 0.24s cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  html.is-native-ios:root[data-theme] .tab-bar-item.is-active {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  html.is-native-ios:root[data-theme] .tab-bar-item:active {
+    transform: scale(0.92);
+  }
+  html.is-native-ios:root[data-theme] .tab-bar-icon {
+    height: 27px;
+  }
+  html.is-native-ios:root[data-theme] .tab-bar-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+
+  /* Sadržaj i plutajući elementi prate kapsulu. */
+  html.is-native-ios:root[data-theme] .app-main.shell,
+  html.is-native-ios:root[data-theme] .app-main.shell.is-plan-shell {
+    padding-bottom: calc(var(--ios-tabbar-top) + 16px);
+  }
+  html.is-native-ios:root[data-theme] .foods-add-fab {
+    bottom: calc(var(--ios-tabbar-top) + 10px);
+  }
+  html.is-native-ios:root[data-theme] :is(.feedback-toast, .undo-banner) {
+    bottom: calc(var(--ios-tabbar-top) + 10px);
+  }
+}

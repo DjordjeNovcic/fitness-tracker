@@ -277,6 +277,58 @@ async function checkSignedOut() {
   console.log("  ✓ prijava");
 }
 
+// iOS aplikacija (Capacitor): lažni most kao u WKWebView-u. Proverava da
+// nativni sloj ne puca, da se splash skida, da nema service worker-a ni
+// Google fonta, i da uključen podsetnik zakaže lokalna obaveštenja.
+async function checkNative() {
+  const label = "iOS app 390px";
+  const { page, errors, close } = await openPage({ width: 390 });
+  let fontRequested = false;
+  page.on("request", (request) => {
+    if (/fonts\.googleapis\.com/.test(request.url())) fontRequested = true;
+  });
+  await page.addInitScript(() => {
+    window.__nativeCalls = [];
+    window.Capacitor = {
+      isNativePlatform: () => true,
+      getPlatform: () => "ios",
+      nativePromise: (plugin, method, options) => {
+        window.__nativeCalls.push([plugin, method, options]);
+        if (method === "checkPermissions" || method === "requestPermissions") return Promise.resolve({ display: "granted" });
+        if (method === "getPending") return Promise.resolve({ notifications: [] });
+        return Promise.resolve({});
+      },
+      nativeCallback: (plugin, method, options) => {
+        window.__nativeCalls.push([plugin, method, options]);
+        return "1";
+      },
+    };
+  });
+  await page.goto(`${base}#goals`);
+  await page.waitForTimeout(1500);
+  const boot = await page.evaluate(() => ({
+    native: document.documentElement.classList.contains("is-native-ios"),
+    splash: window.__nativeCalls.some((call) => call[0] === "SplashScreen" && call[1] === "hide"),
+    tabBar: getComputedStyle(document.querySelector(".tab-bar")).borderRadius,
+  }));
+  if (!boot.native) fail(label, "nema klase is-native-ios");
+  if (!boot.splash) fail(label, "splash se ne skida");
+  if (!boot.tabBar.startsWith("999")) fail(label, `tab bar nije kapsula (${boot.tabBar})`);
+  if (fontRequested) fail(label, "učitava Google font");
+  await page.click('[data-action="set-goals-view"][data-view="obavestenja"]');
+  await page.waitForTimeout(300);
+  const summary = page.locator('input[data-path="summary.on"]');
+  if (!(await summary.isChecked())) await summary.click({ force: true });
+  await page.waitForTimeout(2500);
+  const scheduled = await page.evaluate(
+    () => window.__nativeCalls.filter((call) => call[1] === "schedule").at(-1)?.[2]?.notifications?.length || 0
+  );
+  if (!scheduled) fail(label, "uključen rezime dana ne zakazuje obaveštenje");
+  errors.forEach((message) => fail(label, `JS greška: ${message}`));
+  await close();
+  console.log(`  ✓ ${label}`);
+}
+
 console.log(`Smoke test: ${root}`);
 try {
   for (const theme of ["light", "dark"]) {
@@ -288,6 +340,7 @@ try {
   await checkTabs(390, "light", "new");
   await checkSignedOut();
   await checkActions();
+  await checkNative();
 } catch (error) {
   fail("test", error.message);
 } finally {

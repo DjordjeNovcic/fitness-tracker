@@ -10,3 +10,6 @@ export async function deleteUser(){}
 export async function reauthenticateWithCredential(){}
 export async function sendPasswordResetEmail(){}
 export const EmailAuthProvider={credential:()=>({})};
+export function initializeAuth(){return getAuth();}
+export const indexedDBLocalPersistence={type:"LOCAL"};
+export const browserLocalPersistence={type:"LOCAL"};

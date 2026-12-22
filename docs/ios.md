@@ -1,0 +1,110 @@
+# Fit Tracker za iOS (App Store)
+
+iOS aplikacija je **ista web aplikacija** upakovana u nativnu ljusku preko
+[Capacitor-a](https://capacitorjs.com) (v8). Web deo (`_site/`, isti build
+kao za GitHub Pages) ide u Xcode projekat u `ios/`. Kod je jedan, pa svaka
+izmena važi i za web i za app. U App Store verziji stiže tek sa novim buildom.
+
+## Šta je drugačije u iOS aplikaciji
+
+Prepoznaje se preko `window.Capacitor` (`NATIVE_APP` u `app.js`,
+klasa `html.is-native-ios` u CSS-u). Web i PWA se ne menjaju.
+
+| | Web / PWA | iOS app |
+|---|---|---|
+| Font | Manrope (Google Fonts) | sistemski SF Pro, bez mreže |
+| Tab bar | traka uz dno | plutajuća staklena kapsula (iOS 26 stil) |
+| Haptika | `navigator.vibrate` (samo Android) | Taptic Engine: tap, promena taba, uspeh/greška |
+| Statusna traka | `theme-color` | prati svetlu/tamnu temu (StatusBar) |
+| Podsetnici | Telegram bot | **lokalna obaveštenja** na telefonu, bez servera i bez Blaze-a |
+| Ažuriranje | service worker + „Osveži aplikaciju“ | App Store (SW je isključen) |
+| Izvoz fajla | preuzimanje | sistemski „Podeli“ (Sačuvaj u Fajlove…) |
+| Prijava | `getAuth` | `initializeAuth` + IndexedDB (WKWebView) |
+
+Obaveštenja koriste podešavanja iz **Ciljevi → Obaveštenja**. Obroci i
+trening se zakazuju po datumu za naredna 4 dana, sa sadržajem iz plana.
+Raspored se osvežava na svaku izmenu i svaki povratak u aplikaciju. Voda i
+rezime dana se ponavljaju svaki dan. Dozvola za obaveštenja se traži tek kad
+korisnik sam uključi neki podsetnik.
+
+## Šta treba uraditi jednom (Apple nalog)
+
+1. **Bundle ID.** U `capacitor.config.json` i Xcode projektu stoji
+   `com.djordjenovcic.fittracker`. Ako hoćeš drugi, promeni ga na oba mesta
+   pre prvog uploada. Posle prvog uploada se više ne menja.
+2. **App u App Store Connect-u:** My Apps → **+** → New App.
+   - Platforma iOS.
+   - Ime: „Fit Tracker“ je verovatno zauzeto, pa probaj npr. „Fit Tracker: Plan i trening“.
+   - Jezik: Serbian.
+   - Bundle ID: gore navedeni. Ako ga nema na listi, registruj ga na
+     developer.apple.com → Identifiers.
+   - SKU: npr. `fittracker`.
+3. **API ključ za upload:** App Store Connect → Users and Access →
+   Integrations → App Store Connect API → **+**, uloga **Admin** (Admin je
+   potreban da bi build mogao sam da napravi sertifikat). Skini
+   `AuthKey_XXXX.p8`, jer se skida samo jednom.
+4. **Tajne u GitHub-u:** repo → Settings → Secrets and variables → Actions
+   → New repository secret:
+   - `APPLE_TEAM_ID`: developer.apple.com → Account → Membership (10 znakova).
+   - `ASC_KEY_ID`: Key ID iz koraka 3.
+   - `ASC_ISSUER_ID`: Issuer ID sa iste stranice.
+   - `ASC_KEY_P8`: ceo sadržaj `.p8` fajla, sa `-----BEGIN PRIVATE KEY-----` linijama.
+
+   Ključ se ne lepi u chat i ne commit-uje se u repo.
+
+## Build i TestFlight (bez Mac-a)
+
+GitHub → Actions → **iOS → TestFlight** → Run workflow (verzija npr. `1.0`).
+Workflow (`.github/workflows/ios-testflight.yml`) radi na Apple-ovom macOS
+serveru:
+
+1. `npm ci`;
+2. `scripts/build-site.sh`;
+3. `npx cap sync ios`;
+4. `xcodebuild archive`, sa automatskim potpisivanjem preko API ključa;
+5. upload na App Store Connect.
+
+Build number je broj pokretanja workflow-a. Za ~10–20 min build se pojavi u
+TestFlight-u. Tamo ga dodaš sebi kao internal tester i instaliraš iz
+TestFlight aplikacije.
+
+## Sa Mac-om (opciono, za simulator i debug)
+
+```bash
+npm install
+npm run ios:sync     # build web dela + kopiranje u ios/
+npm run ios:open     # otvara Xcode → izaberi Team → ▶︎ na simulatoru/telefonu
+```
+
+Safari → Develop → [telefon/simulator] daje konzolu web dela.
+
+## Pre slanja na App Review
+
+- **Politika privatnosti:** https://djordjenovcic.github.io/fitness-tracker/privacy.html
+  (ista stranica je i Support URL, sekcija „Podrška“).
+- **Demo nalog za recenzenta** (App Review Information → Sign-in required).
+  Napravi poseban nalog sa popunjenim planom. Ne daji svoj.
+- **App Privacy** (upitnik u App Store Connect-u):
+  - prikuplja se: Contact Info → Email; Health & Fitness; Photos (samo ako ih korisnik doda); User Content;
+  - sve je **Linked to user** i služi samo za *App Functionality*;
+  - nema praćenja (Tracking: No).
+- **Brisanje naloga** je u aplikaciji (Ciljevi → Nalog → Obriši nalog), kako Apple traži.
+- **Sign in with Apple** nije obavezan: prijava je samo e-poštom, bez Google/Facebook prijave.
+- **Screenshotovi:** 6,9" iPhone (1320×2868). Dovoljno je 3–5 ekrana: Danas, Hrana, Trening, Napredak, Vežba disanja.
+- **Kategorija:** Health & Fitness. Age rating: 4+.
+- Encryption: `ITSAppUsesNonExemptEncryption = NO` je već u Info.plist-u (samo HTTPS).
+
+## Šta proveriti na pravom telefonu (TestFlight)
+
+- prijava i sinhronizacija (Firebase u WKWebView-u);
+- skeniranje barkoda (kamera traži dozvolu);
+- podsetnici: uključi jedan za par minuta i zaključaj telefon;
+- izvoz rezervne kopije (otvara se „Podeli“);
+- tamna tema i statusna traka.
+
+## Sledeće (nativno)
+
+- **HealthKit:** koraci, težina i san direktno iz Zdravlja, umesto
+  Prečice (`scripts/health-sync.mjs`). Treba Capacitor plugin + HealthKit
+  capability u Xcode-u.
+- Widget za Danas (kcal preostalo) i Live Activity za trening.

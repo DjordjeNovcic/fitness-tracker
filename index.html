@@ -51,12 +51,24 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!-- Web fonts load without blocking first paint (system fallbacks show first,
          display=swap swaps them in); the noscript copy keeps them for no-JS. -->
-    <link
-      rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
-      media="print"
-      onload="this.media='all'"
-    />
+    <script>
+      // Web font se ubacuje iz skripte: iOS aplikacija (Capacitor) koristi
+      // sistemski SF, pa tamo Manrope ne treba ni da se preuzima — svaki
+      // font-stack prirodno pada na -apple-system.
+      (function () {
+        var cap = window.Capacitor;
+        var root = document.documentElement;
+        if (cap && cap.isNativePlatform && cap.isNativePlatform()) {
+          root.classList.add("is-native");
+          if (cap.getPlatform && cap.getPlatform() === "ios") root.classList.add("is-native-ios");
+          return;
+        }
+        var link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap";
+        document.head.appendChild(link);
+      })();
+    </script>
     <noscript>
       <link
         rel="stylesheet"

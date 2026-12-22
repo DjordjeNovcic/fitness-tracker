@@ -14,7 +14,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT/data"
 
 # Statični fajlovi koji se objavljuju kakvi jesu.
-cp index.html manifest.webmanifest sw.js firebase.json "$OUT"/
+cp index.html privacy.html manifest.webmanifest sw.js firebase.json "$OUT"/
 cp -R icons "$OUT"/
 
 $ESBUILD app.js --minify --format=esm --target=es2020 --log-level=warning --outfile="$OUT/app.js"
