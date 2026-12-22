@@ -57,12 +57,17 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("Zdravlje nije dostupno na ovom uređaju.", "UNAVAILABLE")
             return
         }
-        healthStore.requestAuthorization(toShare: nil, read: readTypes) { success, error in
-            if let error = error {
-                call.reject(error.localizedDescription, "AUTHORIZATION", error)
-                return
+        let types = readTypes
+        // Prozor za dozvolu prikazuje sistem; poziv ide sa glavne niti, jer
+        // Capacitor plugin metode inače stižu na pozadinskoj niti.
+        DispatchQueue.main.async {
+            self.healthStore.requestAuthorization(toShare: nil, read: types) { success, error in
+                if let error = error {
+                    call.reject(error.localizedDescription, "AUTHORIZATION", error)
+                    return
+                }
+                call.resolve(["requested": success])
             }
-            call.resolve(["requested": success])
         }
     }
 

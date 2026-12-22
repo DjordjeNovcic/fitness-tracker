@@ -2399,8 +2399,12 @@ async function syncHealthKit({ days = 7, manual = false } = {}) {
   }
   healthKitSyncing = true;
   try {
-    const result = await nativeCall("FitHealth", "readDays", { days });
-    if (!result) return null;
+    const response = await nativeCallWithTimeout("FitHealth", "readDays", { days }, 20000);
+    if (!response.ok) {
+      console.warn("[health] readDays", response.timeout ? "timeout" : response.error);
+      return null;
+    }
+    const result = response.value || {};
     healthKitLastSyncAt = Date.now();
     const weekStart = getCurrentWeekId();
     store.healthKitApplied = store.healthKitApplied && typeof store.healthKitApplied === "object" ? store.healthKitApplied : {};
@@ -2437,21 +2441,72 @@ async function syncHealthKit({ days = 7, manual = false } = {}) {
   }
 }
 
+// Poziv plugina sa rokom: ako nativna strana ne odgovori (plugin nije
+// učitan, prozor za dozvolu se nije pojavio), korisnik dobije poruku umesto
+// tišine. Vraća { ok, value, error, timeout }.
+function nativeCallWithTimeout(plugin, method, options = {}, ms = 8000) {
+  if (!NATIVE_APP || typeof NATIVE_APP.nativePromise !== "function") {
+    return Promise.resolve({ ok: false, error: "nema nativnog mosta" });
+  }
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(() => resolve({ ok: false, timeout: true }), ms);
+    let call;
+    try {
+      call = NATIVE_APP.nativePromise(plugin, method, options);
+    } catch (error) {
+      window.clearTimeout(timer);
+      resolve({ ok: false, error: error?.message || String(error) });
+      return;
+    }
+    call.then(
+      (value) => {
+        window.clearTimeout(timer);
+        resolve({ ok: true, value });
+      },
+      (error) => {
+        window.clearTimeout(timer);
+        resolve({ ok: false, error: error?.message || String(error) });
+      }
+    );
+  });
+}
+
+function setHealthKitStatus(text) {
+  state.healthKitStatus = text;
+  document.querySelectorAll("[data-health-status]").forEach((node) => {
+    node.textContent = text;
+    node.hidden = !text;
+  });
+}
+
 async function connectHealthKit() {
   if (!IS_NATIVE_IOS) return;
-  const availability = await nativeCall("FitHealth", "isAvailable");
-  if (!availability?.available) {
+  setHealthKitStatus("Povezujem… (1/3 proveravam Zdravlje)");
+  const availability = await nativeCallWithTimeout("FitHealth", "isAvailable", {}, 6000);
+  if (!availability.ok) {
+    const why = availability.timeout ? "plugin za Zdravlje ne odgovara" : availability.error;
+    setHealthKitStatus(`Greška u koraku 1: ${why}.`);
+    showFeedbackToast({ title: "Zdravlje ne odgovara", detail: `Korak 1: ${why}.`, tone: "error", duration: 6000 });
+    return;
+  }
+  if (!availability.value?.available) {
+    setHealthKitStatus("Ovaj uređaj nema Apple Zdravlje.");
     showFeedbackToast({ title: "Zdravlje nije dostupno", detail: "Ovaj uređaj nema Apple Zdravlje.", tone: "warning", duration: 4000 });
     return;
   }
-  const granted = await nativeCall("FitHealth", "requestAuthorization");
-  if (!granted) {
-    showFeedbackToast({ title: "Nije povezano", detail: "Pokušaj ponovo, ili proveri Podešavanja → Zdravlje.", tone: "error", duration: 4500 });
+  setHealthKitStatus("Povezujem… (2/3 čekam dozvolu u Zdravlju)");
+  const granted = await nativeCallWithTimeout("FitHealth", "requestAuthorization", {}, 120000);
+  if (!granted.ok) {
+    const why = granted.timeout ? "prozor za dozvolu nije odgovorio" : granted.error;
+    setHealthKitStatus(`Greška u koraku 2: ${why}.`);
+    showFeedbackToast({ title: "Nije povezano", detail: `Korak 2: ${why}.`, tone: "error", duration: 6500 });
     return;
   }
   setHealthKitConnected(true);
+  setHealthKitStatus("Povezujem… (3/3 čitam podatke)");
   render();
   const outcome = await syncHealthKit({ days: 14, manual: true });
+  setHealthKitStatus("");
   if (outcome?.found) {
     showFeedbackToast({
       title: "Apple Zdravlje je povezano",
@@ -12589,6 +12644,7 @@ function renderHealthKitActivitySection() {
             : `<button class="solid-button button-with-icon run-import-button" type="button" data-action="connect-health">${renderButtonContent("Poveži Zdravlje", "heart")}</button>`
         }
       </div>
+      <p class="footer-note health-status" data-health-status role="status" ${state.healthKitStatus ? "" : "hidden"}>${escapeHtml(state.healthKitStatus || "")}</p>
     </details>
   `;
 }
