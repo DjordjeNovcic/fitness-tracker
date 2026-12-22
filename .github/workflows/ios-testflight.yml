@@ -77,6 +77,15 @@ jobs:
           ruby ios/ci/ensure-capability.rb "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$RUNNER_TEMP/keys/AuthKey.p8" \
             "$(node -p "require('./capacitor.config.json').appId")" HEALTHKIT
 
+      # Widget (Danas + tajmer odmora) je zaseban deo aplikacije sa svojim
+      # App ID-jem. Idempotentno: napravi ga samo ako ne postoji.
+      - name: Widget App ID
+        env:
+          CREATE_BUNDLE_NAME: Fit Tracker Widget
+        run: |
+          ruby ios/ci/ensure-capability.rb "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$RUNNER_TEMP/keys/AuthKey.p8" \
+            "$(node -p "require('./capacitor.config.json').appId").FitWidget" NONE
+
       - name: Archive
         run: |
           xcodebuild archive \
@@ -101,10 +110,20 @@ jobs:
       - name: Entitlements u arhivu
         run: |
           APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          # $(AppIdentifierPrefix) iz entitlements fajlova (zajednički keychain
+          # za widget) Xcode ne zameni u nepotpisanoj arhivi, pa to radimo ovde.
+          sed "s/\$(AppIdentifierPrefix)/$APPLE_TEAM_ID./g" ios/App/App/App.entitlements > "$RUNNER_TEMP/App.entitlements"
+          sed "s/\$(AppIdentifierPrefix)/$APPLE_TEAM_ID./g" ios/App/FitWidget/FitWidget.entitlements > "$RUNNER_TEMP/FitWidget.entitlements"
           if [ -d "$APP/Frameworks" ]; then
             find "$APP/Frameworks" -maxdepth 1 \( -name "*.framework" -o -name "*.dylib" \) -print0 | xargs -0 -I{} codesign --force --sign - {}
           fi
-          codesign --force --sign - --entitlements ios/App/App/App.entitlements "$APP"
+          if [ -d "$APP/PlugIns" ]; then
+            for APPEX in "$APP"/PlugIns/*.appex; do
+              codesign --force --sign - --entitlements "$RUNNER_TEMP/FitWidget.entitlements" "$APPEX"
+              codesign -d --entitlements - "$APPEX"
+            done
+          fi
+          codesign --force --sign - --entitlements "$RUNNER_TEMP/App.entitlements" "$APP"
           codesign -d --entitlements - "$APP"
 
       - name: Upload na TestFlight

@@ -1,6 +1,8 @@
 import Foundation
 import UIKit
 import LocalAuthentication
+import WidgetKit
+import ActivityKit
 import Capacitor
 
 /// Red radnji koje stižu spolja (Siri, prečice, dugme Action), dok WebView
@@ -35,7 +37,10 @@ public class FitAppPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "openSystem", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "biometryType", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "authenticate", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "takePendingActions", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "takePendingActions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "updateWidget", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "startRestTimer", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "endRestTimer", returnType: CAPPluginReturnPromise)
     ]
 
     private var observer: NSObjectProtocol?
@@ -53,7 +58,82 @@ public class FitAppPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func takePendingActions(_ call: CAPPluginCall) {
-        call.resolve(["actions": FitActionQueue.drain()])
+        var actions = FitActionQueue.drain()
+        // Čaše vode dodate dugmetom na widgetu.
+        if var snapshot = FitSharedStore.load(), snapshot.pendingWaterMl > 0 {
+            if snapshot.date == FitWidgetSnapshot.todayKey {
+                let glasses = min(20, snapshot.pendingWaterMl / 250)
+                actions.append(contentsOf: Array(repeating: "water-250", count: glasses))
+            }
+            snapshot.pendingWaterMl = 0
+            FitSharedStore.save(snapshot)
+        }
+        call.resolve(["actions": actions])
+    }
+
+    /// Snimak „Danas“ za widget. Čuva čaše dodate na widgetu koje app još
+    /// nije pokupila, da broj na widgetu ne skoči unazad.
+    @objc func updateWidget(_ call: CAPPluginCall) {
+        let previous = FitSharedStore.load()
+        var snapshot = FitWidgetSnapshot()
+        snapshot.date = call.getString("date") ?? FitWidgetSnapshot.todayKey
+        snapshot.kcalEaten = call.getInt("kcalEaten") ?? 0
+        snapshot.kcalGoal = call.getInt("kcalGoal") ?? 0
+        snapshot.proteinEaten = call.getInt("proteinEaten") ?? 0
+        snapshot.proteinGoal = call.getInt("proteinGoal") ?? 0
+        snapshot.waterGoalMl = call.getInt("waterGoalMl") ?? 2500
+        snapshot.steps = call.getInt("steps") ?? 0
+        snapshot.stepsGoal = call.getInt("stepsGoal") ?? 10000
+        snapshot.nextMeal = call.getString("nextMeal") ?? ""
+        snapshot.nextMealTime = call.getString("nextMealTime") ?? ""
+        snapshot.updatedAt = Date().timeIntervalSince1970
+        let pending = (previous?.date == snapshot.date) ? (previous?.pendingWaterMl ?? 0) : 0
+        snapshot.pendingWaterMl = pending
+        snapshot.waterMl = (call.getInt("waterMl") ?? 0) + pending
+        let saved = FitSharedStore.save(snapshot)
+        WidgetCenter.shared.reloadAllTimelines()
+        call.resolve(["saved": saved])
+    }
+
+    /// { seconds, label } → Live Activity sa odbrojavanjem odmora.
+    @objc func startRestTimer(_ call: CAPPluginCall) {
+        let seconds = max(5, min(3600, call.getInt("seconds") ?? 90))
+        let label = call.getString("label") ?? "Sledeća serija"
+        guard #available(iOS 16.2, *) else {
+            call.resolve(["started": false])
+            return
+        }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            call.resolve(["started": false, "reason": "disabled"])
+            return
+        }
+        let endsAt = Date().addingTimeInterval(TimeInterval(seconds))
+        Task {
+            for activity in Activity<RestTimerAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            let state = RestTimerAttributes.ContentState(endsAt: endsAt, label: label)
+            let content = ActivityContent(state: state, staleDate: endsAt.addingTimeInterval(5))
+            do {
+                _ = try Activity.request(attributes: RestTimerAttributes(title: "Odmor"), content: content, pushType: nil)
+                call.resolve(["started": true])
+            } catch {
+                call.resolve(["started": false, "reason": error.localizedDescription])
+            }
+        }
+    }
+
+    @objc func endRestTimer(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *) else {
+            call.resolve()
+            return
+        }
+        Task {
+            for activity in Activity<RestTimerAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+            call.resolve()
+        }
     }
 
     /// Otvara Podešavanja aplikacije (dozvole za obaveštenja) ili app Zdravlje.

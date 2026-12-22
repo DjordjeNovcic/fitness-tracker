@@ -26,6 +26,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>FitTeamID</key>
+	<string>$(DEVELOPMENT_TEAM)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
@@ -42,6 +44,8 @@
 	<string>Čuvaš sliku svog napretka u galeriju.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Biraš slike napretka i slike recepata iz galerije.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -384,6 +384,9 @@ async function checkNative() {
       if (!/9\.100|9\s?100/.test(past.steps)) fail(label, `pločica Koraci za juče: ${past.steps}`);
     }
   }
+  // Widget „Danas“ dobija sažetak dana.
+  const widget = await page.evaluate(() => window.__nativeCalls.filter((call) => call[0] === "FitApp" && call[1] === "updateWidget").at(-1)?.[2] || null);
+  if (!widget || !(widget.kcalGoal > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(widget.date || "")) fail(label, `widget nema sažetak dana (${JSON.stringify(widget)})`);
   // Siri/Prečica: radnja iz reda se primeni posle učitavanja.
   await page.evaluate(() => {
     window.__pendingActions = ["coffee-1"];

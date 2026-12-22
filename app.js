@@ -1315,6 +1315,97 @@ async function toggleAppLock() {
   showFeedbackToast({ title: "Zaključavanje uključeno", detail: `Posle više od minuta van aplikacije traži se ${getBiometryLabel()}.`, tone: "success", duration: 3600 });
 }
 
+// --- Widget „Danas“ ---------------------------------------------------------
+// Posle svake izmene app pošalje sažetak dana nativnom delu, koji ga sačuva u
+// zajednički keychain i osveži widget. Isti brojevi kao prsten na „Danas“.
+let nativeWidgetTimer = 0;
+let nativeWidgetSignature = "";
+
+function buildNativeWidgetSnapshot() {
+  const date = getTodayDateValue();
+  const weekday = getTodayWeekday();
+  const entries = getPlanEntriesForDay(weekday, getCurrentWeekTrack());
+  const eaten = addTotals(getDayTotals(entries.filter((entry) => entry.done)), getCoffeeTotalsForDate(date));
+  const nowMinutes = new Date().getHours() * 60 + new Date().getMinutes();
+  const nextMeal = Object.entries(store.mealSchedule?.times || {})
+    .map(([label, time]) => [normalizeMealLabel(label), time, parseClockMinutes(time)])
+    .filter(([label, , minutes]) => {
+      if (minutes === null || minutes < nowMinutes - 30) return false;
+      const mealEntries = entries.filter((entry) => entry.mealLabel === label);
+      return mealEntries.length > 0 && !mealEntries.every((entry) => entry.done);
+    })
+    .sort((a, b) => a[2] - b[2])[0];
+  return {
+    date,
+    kcalEaten: Math.round(toNumber(eaten.kcal)),
+    kcalGoal: Math.round(toNumber(store.goals?.calories)),
+    proteinEaten: Math.round(toNumber(eaten.protein)),
+    proteinGoal: Math.round(toNumber(store.goals?.protein)),
+    waterMl: getTodayWaterMl(date),
+    waterGoalMl: Math.round(toNumber(store.goals?.waterMl) || 2500),
+    steps: getTodaySteps(date),
+    stepsGoal: Math.round(toNumber(store.goals?.stepsGoal) || 10000),
+    nextMeal: nextMeal ? getMealDisplayParts(nextMeal[0]).title || nextMeal[0] : "",
+    nextMealTime: nextMeal ? nextMeal[1] : "",
+  };
+}
+
+function scheduleNativeWidgetUpdate(delay = 1200) {
+  if (!IS_NATIVE_IOS || !state.authUser || !state.authReady) return;
+  window.clearTimeout(nativeWidgetTimer);
+  nativeWidgetTimer = window.setTimeout(() => {
+    let snapshot;
+    try {
+      snapshot = buildNativeWidgetSnapshot();
+    } catch (error) {
+      console.warn("[widget]", error);
+      return;
+    }
+    const signature = JSON.stringify(snapshot);
+    if (signature === nativeWidgetSignature) return;
+    nativeWidgetSignature = signature;
+    nativeCallWithTimeout("FitApp", "updateWidget", snapshot, 4000);
+  }, delay);
+}
+
+// --- Tajmer odmora na zaključanom ekranu (Live Activity) -------------------
+const REST_DONE_NOTIFICATION_ID = 6990;
+
+function getRestTimerLabel(key) {
+  const [templateId, exerciseId] = String(key || "").split(":");
+  const template = (store.trainingTemplates || []).find((item) => item.id === templateId);
+  const exercise = (template?.exercises || []).find((item) => item.id === exerciseId);
+  return exercise?.name ? `Sledeća serija: ${exercise.name}` : "Sledeća serija";
+}
+
+function startNativeRestTimer(key, seconds) {
+  if (!IS_NATIVE_IOS) return;
+  const label = getRestTimerLabel(key);
+  nativeCallWithTimeout("FitApp", "startRestTimer", { seconds, label }, 4000);
+  // Obaveštenje kad odmor istekne, i kad je telefon zaključan.
+  if (nativeNotifyPermission === "granted") {
+    nativeCall("LocalNotifications", "cancel", { notifications: [{ id: REST_DONE_NOTIFICATION_ID }] });
+    nativeCall("LocalNotifications", "schedule", {
+      notifications: [
+        {
+          id: REST_DONE_NOTIFICATION_ID,
+          title: "Odmor je gotov",
+          body: label,
+          schedule: { at: new Date(Date.now() + seconds * 1000), allowWhileIdle: true },
+          extra: { tab: "training" },
+          threadIdentifier: "trening",
+        },
+      ],
+    });
+  }
+}
+
+function stopNativeRestTimer() {
+  if (!IS_NATIVE_IOS) return;
+  nativeCallWithTimeout("FitApp", "endRestTimer", {}, 4000);
+  nativeCall("LocalNotifications", "cancel", { notifications: [{ id: REST_DONE_NOTIFICATION_ID }] });
+}
+
 // --- Radnje iz Siri / Prečica / dugmeta Action ------------------------------
 async function drainNativeActions() {
   if (!NATIVE_APP || !state.authUser || !state.authReady) return;
@@ -1416,6 +1507,7 @@ function initNativeApp() {
       scheduleNativeNotifications(300);
       syncHealthKit({ days: 3 });
       drainNativeActions();
+      scheduleNativeWidgetUpdate(800);
     }
   });
   // Ako nešto zapne pri pokretanju, splash ne sme da ostane zauvek.
@@ -3180,6 +3272,7 @@ function persist(rollback) {
   if (savedLocal) {
     scheduleCloudPersist();
     scheduleNativeNotifications();
+    scheduleNativeWidgetUpdate();
   }
   return savedLocal;
 }
@@ -7943,6 +8036,7 @@ function paintRestTimers() {
 }
 
 function stopRestTimer() {
+  if (restTimer) stopNativeRestTimer();
   restTimer = null;
   if (restTimerInterval) {
     window.clearInterval(restTimerInterval);
@@ -7953,6 +8047,7 @@ function stopRestTimer() {
 
 function startRestTimer(key, seconds) {
   restTimer = { key, endsAt: Date.now() + seconds * 1000 };
+  startNativeRestTimer(key, seconds);
   if (!restTimerInterval) {
     restTimerInterval = window.setInterval(() => {
       if (!restTimer) {
@@ -28299,6 +28394,7 @@ onAuthStateChanged(firebaseAuth, async (user) => {
   applyPendingNotificationAction();
   drainNativeActions();
   upgradeHealthKitAuthorization();
+  scheduleNativeWidgetUpdate(500);
 });
 
 render();

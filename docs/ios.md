@@ -147,6 +147,8 @@ Safari → Develop → [telefon/simulator] daje konzolu web dela.
 - dugme „+250 ml“ na obaveštenju za vodu;
 - Siri / Prečice: „Dodaj čašu vode u Fit Tracker“ (u Prečice app → Fit Tracker);
 - Face ID zaključavanje (Ciljevi → Nalog);
+- widget: dugo drži početni ekran → + → Fit Tracker; „+250 ml“ na widgetu;
+- tajmer odmora na Treningu: odbrojavanje na zaključanom ekranu;
 - izvoz rezervne kopije (otvara se „Podeli“);
 - tamna tema i statusna traka.
 
@@ -162,6 +164,25 @@ Safari → Develop → [telefon/simulator] daje konzolu web dela.
 - Obaveštenja: voda ima dugme „+250 ml“, obrok „Pojedeno“
   (`registerNativeNotificationActions`).
 
+## Widget i tajmer odmora
+
+- Target `FitWidget` (`ios/App/FitWidget`, iOS 17+): widget „Danas“ (mali,
+  srednji, na zaključanom ekranu) sa dugmetom „+250 ml“, i Live Activity za
+  tajmer odmora (zaključan ekran + Dynamic Island).
+- `ios/App/Shared/FitShared.swift` je u oba targeta: sažetak dana
+  (`FitWidgetSnapshot`) i `RestTimerAttributes`.
+- Podaci idu preko zajedničke keychain grupe
+  `TEAMID.com.djordjenovcic.fittracker.shared`, ne preko App Group-a, jer
+  grupa ne traži registraciju na portalu. Workflow u entitlements fajlovima
+  zameni `$(AppIdentifierPrefix)` Team ID-jem pre ad-hoc potpisa.
+- `scheduleNativeWidgetUpdate()` posle svake izmene šalje sažetak
+  (`FitApp.updateWidget`). Čaše sa widgeta (`pendingWaterMl`) app pokupi
+  preko `takePendingActions`.
+- Tajmer odmora na Treningu pokreće Live Activity (`FitApp.startRestTimer`)
+  i obaveštenje „Odmor je gotov“ (id 6990).
+- App ID widgeta (`com.djordjenovcic.fittracker.FitWidget`) workflow napravi
+  sam ako ne postoji (`CREATE_BUNDLE_NAME`).
+
 ## Sledeće (nativno)
 
-- Widget za Danas (kcal preostalo, voda) i Live Activity za tajmer odmora.
+- Interaktivni widget za obroke („Pojedeno“ bez otvaranja aplikacije).

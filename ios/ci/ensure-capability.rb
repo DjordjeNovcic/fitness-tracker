@@ -1,5 +1,6 @@
 # Uključi capability (npr. HEALTHKIT) na App ID-ju preko App Store Connect API-ja.
 # Upotreba: ruby ensure-capability.rb KEY_ID ISSUER_ID KEY_PATH BUNDLE_ID CAPABILITY
+# CAPABILITY=NONE samo proveri App ID; sa CREATE_BUNDLE_NAME ga i napravi.
 # Bez gema: JWT (ES256) se potpisuje sa OpenSSL-om iz standardne biblioteke.
 require "openssl"
 require "json"
@@ -37,7 +38,20 @@ end
 status, result = api(:get, "/v1/bundleIds?filter[identifier]=#{URI.encode_www_form_component(bundle_id)}&limit=200")
 abort "bundleIds: HTTP #{status} #{result}" unless status == 200
 bundle = (result["data"] || []).find { |item| item.dig("attributes", "identifier") == bundle_id }
+create_name = ENV["CREATE_BUNDLE_NAME"].to_s
+if !bundle && !create_name.empty?
+  status, result = api(:post, "/v1/bundleIds", {
+    data: { type: "bundleIds", attributes: { identifier: bundle_id, name: create_name, platform: "IOS" } }
+  })
+  abort "Pravljenje App ID-ja #{bundle_id}: HTTP #{status} #{result}" unless [200, 201].include?(status)
+  bundle = result["data"]
+  puts "App ID #{bundle_id} napravljen."
+end
 abort "App ID #{bundle_id} ne postoji (developer.apple.com → Identifiers)." unless bundle
+if capability == "NONE"
+  puts "App ID #{bundle_id} postoji."
+  exit 0
+end
 
 status, result = api(:get, "/v1/bundleIds/#{bundle["id"]}/bundleIdCapabilities")
 abort "capabilities: HTTP #{status} #{result}" unless status == 200
