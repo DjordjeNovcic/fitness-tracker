@@ -993,6 +993,24 @@ function buildNativeNotifications() {
   let nextId = NATIVE_NOTIFY_ID_BASE;
   const push = (notification) => list.push({ id: nextId++, ...notification });
   const atDay = (day, minutes) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, minutes, 0, 0);
+  const dateKey = (day) => `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+
+  // Rezime ide prvi i ponavlja se sam, pa ga ograničenje od 64 nikad ne odseče.
+  if (settings.summary.on) {
+    const minutes = parseClockMinutes(settings.summary.time);
+    if (minutes !== null) {
+      push({
+        title: "Rezime dana",
+        body: "Kako je prošao dan? Pogledaj kalorije, makroe, vodu i korake.",
+        schedule: { on: { hour: Math.floor(minutes / 60), minute: minutes % 60 }, allowWhileIdle: true },
+        extra: { tab: "plan" },
+        threadIdentifier: "rezime",
+      });
+    }
+  }
+
+  const waterGoalMl = Math.max(0, Math.round(toNumber(store.goals?.waterMl) || 2500));
+  const toLiters = (ml) => formatDecimal(ml / 1000, 1);
 
   for (let offset = 0; offset < NATIVE_NOTIFY_DAYS; offset += 1) {
     const day = new Date();
@@ -1000,6 +1018,7 @@ function buildNativeNotifications() {
     day.setDate(day.getDate() + offset);
     const weekday = WEEKDAYS[(day.getDay() + 6) % 7];
     const weekTrack = getWeekTrackForDate(day);
+    const date = dateKey(day);
 
     if (settings.meals.on) {
       const entries = getPlanEntriesForDay(weekday, weekTrack);
@@ -1021,7 +1040,8 @@ function buildNativeNotifications() {
             title: `${getMealDisplayParts(label).title || label} · ${time}${lead ? ` (${lead})` : ""}`,
             body: `${unique.slice(0, 4).join(", ")}${unique.length > 4 ? ` i još ${unique.length - 4}` : ""} · ≈ ${Math.round(kcal)} kcal`,
             schedule: { at, allowWhileIdle: true },
-            extra: { tab: "plan" },
+            extra: { tab: "plan", date, meal: label },
+            actionTypeId: "FT_MEAL",
             threadIdentifier: "obroci",
           });
         });
@@ -1043,40 +1063,38 @@ function buildNativeNotifications() {
               })
               .join(", ")}. Ajde, odradi ga!`,
             schedule: { at, allowWhileIdle: true },
-            extra: { tab: "training" },
+            extra: { tab: "training", date },
             threadIdentifier: "trening",
           });
         }
       }
     }
-  }
 
-  if (settings.water.on) {
-    const from = parseClockMinutes(settings.water.from) ?? 9 * 60;
-    const to = parseClockMinutes(settings.water.to) ?? 21 * 60;
-    const every = settings.water.everyMinutes || 120;
-    const goalLiters = formatDecimal((toNumber(store.goals?.waterMl) || 2500) / 1000, 1);
-    for (let minute = from + every; minute <= to; minute += every) {
-      push({
-        title: "Popij vode",
-        body: `Čaša vode sad. Dnevni cilj je ${goalLiters} L, upiši šta si popio.`,
-        schedule: { on: { hour: Math.floor(minute / 60), minute: minute % 60 }, allowWhileIdle: true },
-        extra: { tab: "plan" },
-        threadIdentifier: "voda",
-      });
-    }
-  }
-
-  if (settings.summary.on) {
-    const minutes = parseClockMinutes(settings.summary.time);
-    if (minutes !== null) {
-      push({
-        title: "Rezime dana",
-        body: "Kako je prošao dan? Pogledaj kalorije, makroe, vodu i korake.",
-        schedule: { on: { hour: Math.floor(minutes / 60), minute: minutes % 60 }, allowWhileIdle: true },
-        extra: { tab: "plan" },
-        threadIdentifier: "rezime",
-      });
+    // Voda po datumu: današnji podsetnici znaju koliko si već popio i ćute
+    // kad je cilj ispunjen; svaka čaša upisana u app ih ponovo preračuna.
+    if (settings.water.on) {
+      const from = parseClockMinutes(settings.water.from) ?? 9 * 60;
+      const to = parseClockMinutes(settings.water.to) ?? 21 * 60;
+      const every = Math.max(30, settings.water.everyMinutes || 120);
+      const drankMl = offset === 0 ? getTodayWaterMl(date) : 0;
+      if (!(offset === 0 && waterGoalMl > 0 && drankMl >= waterGoalMl)) {
+        const leftMl = Math.max(0, waterGoalMl - drankMl);
+        for (let minute = from + every; minute <= to; minute += every) {
+          const at = atDay(day, minute);
+          if (at.getTime() <= nowMs + 30000) continue;
+          push({
+            title: "Popij vode",
+            body:
+              offset === 0 && drankMl > 0
+                ? `Do sad ${toLiters(drankMl)} L, fali još ${toLiters(leftMl)} L do cilja.`
+                : `Čaša vode sad. Dnevni cilj je ${toLiters(waterGoalMl)} L.`,
+            schedule: { at, allowWhileIdle: true },
+            extra: { tab: "plan", date },
+            actionTypeId: "FT_WATER",
+            threadIdentifier: "voda",
+          });
+        }
+      }
     }
   }
 
@@ -1100,13 +1118,98 @@ async function syncNativeNotifications() {
   const ours = (pending?.notifications || []).filter((item) => Number(item.id) >= NATIVE_NOTIFY_ID_BASE).map((item) => ({ id: Number(item.id) }));
   if (ours.length) await nativeCall("LocalNotifications", "cancel", { notifications: ours });
   if (list.length) {
-    const permission = await nativeCall("LocalNotifications", "checkPermissions");
-    // Bez dozvole se ništa ne zakazuje; dozvola se traži tek kad korisnik
-    // sam uključi neki podsetnik (requestNativeNotifyPermission).
-    if (permission?.display !== "granted") return;
+    let permission = await nativeCall("LocalNotifications", "checkPermissions");
+    // Podsetnici su uključeni (npr. još iz Telegram vremena), a telefon nikad
+    // nije pitan: pitaj jednom. iOS prozor za dozvolu pokaže samo prvi put.
+    if (permission?.display === "prompt" || permission?.display === "prompt-with-rationale") {
+      permission = await nativeCall("LocalNotifications", "requestPermissions");
+    }
+    nativeNotifyPermission = permission?.display || "";
+    if (permission?.display !== "granted") {
+      nativeNotifyScheduled = 0;
+      refreshNativeNotifyStatus();
+      return;
+    }
     await nativeCall("LocalNotifications", "schedule", { notifications: list });
   }
+  nativeNotifyScheduled = list.length;
   nativeNotifySignature = signature;
+  refreshNativeNotifyStatus();
+}
+
+let nativeNotifyPermission = "";
+let nativeNotifyScheduled = 0;
+
+// Red u Ciljevi → Obaveštenja: da li telefon sme da prikazuje obaveštenja.
+function renderNativeNotifyStatus() {
+  if (!NATIVE_APP) return "";
+  const denied = nativeNotifyPermission === "denied";
+  const granted = nativeNotifyPermission === "granted";
+  const text = denied
+    ? "Obaveštenja su isključena u Podešavanjima iPhone-a, pa ništa ne stiže."
+    : granted
+      ? nativeNotifyScheduled
+        ? `Dozvoljeno na ovom telefonu · zakazano ${nativeNotifyScheduled}`
+        : "Dozvoljena na ovom telefonu. Uključi podsetnik ispod."
+      : "Uključi podsetnik ispod i telefon će pitati za dozvolu.";
+  return `
+    <div class="native-notify-status ${denied ? "is-denied" : granted ? "is-granted" : ""}" data-native-notify-status>
+      <span class="native-notify-status-text">${escapeHtml(text)}</span>
+      ${denied ? `<button class="ghost-button" type="button" data-action="open-app-settings">Podešavanja</button>` : ""}
+    </div>`;
+}
+
+function refreshNativeNotifyStatus() {
+  const node = document.querySelector("[data-native-notify-status]");
+  if (node) node.outerHTML = renderNativeNotifyStatus();
+}
+
+// Dugmad na obaveštenjima (+250 ml, Pojedeno). Otvaraju app, pa se radnja
+// primeni tek kad su podaci učitani iz oblaka (hladan start).
+let pendingNotificationAction = null;
+
+function registerNativeNotificationActions() {
+  nativeCall("LocalNotifications", "registerActionTypes", {
+    types: [
+      { id: "FT_WATER", actions: [{ id: "water-250", title: "Popio sam čašu (+250 ml)", foreground: true }] },
+      { id: "FT_MEAL", actions: [{ id: "meal-done", title: "Pojedeno ✓", foreground: true }] },
+    ],
+  });
+}
+
+function applyPendingNotificationAction() {
+  const pending = pendingNotificationAction;
+  if (!pending || !state.authUser || !state.authReady) return;
+  pendingNotificationAction = null;
+  const today = getTodayDateValue();
+  if (pending.actionId === "water-250") {
+    store.waterByDate = store.waterByDate && typeof store.waterByDate === "object" ? store.waterByDate : {};
+    const next = Math.round((toNumber(store.waterByDate[today]) || 0) + 250);
+    store.waterByDate[today] = next;
+    state.selectedWeekday = getTodayWeekday();
+    state.selectedWeekTrack = getCurrentWeekTrack();
+    persist();
+    render();
+    showFeedbackToast({ title: "+250 ml vode", detail: `Danas ukupno ${formatDecimal(next / 1000, 2)} L.`, tone: "success", duration: 3200 });
+    return;
+  }
+  if (pending.actionId === "meal-done") {
+    const date = normalizeDateValue(pending.extra?.date);
+    const weekday = date ? weekdayFromDateValue(date) : "";
+    const label = normalizeMealLabel(String(pending.extra?.meal || ""));
+    // Samo dan iz ove nedelje (do danas): stariji dani su već resetovani.
+    if (!date || !weekday || date > today || date < getCurrentWeekId() || !label) return;
+    const entries = getMealEntriesForWeekday(weekday, label, getCurrentWeekTrack());
+    if (!entries.length) return;
+    entries.forEach((entry) => {
+      entry.done = true;
+    });
+    state.selectedWeekday = weekday;
+    state.selectedWeekTrack = getCurrentWeekTrack();
+    persist();
+    render();
+    showFeedbackToast({ title: `${getMealDisplayParts(label).title || label}: pojedeno`, detail: "Upisano u dnevnik.", tone: "success", duration: 3200 });
+  }
 }
 
 async function requestNativeNotifyPermission() {
@@ -1130,14 +1233,29 @@ function initNativeApp() {
   nativeCall("Keyboard", "setAccessoryBarVisible", { isVisible: true });
   syncNativeStatusBar(document.documentElement.dataset.theme === "dark");
   // Tap na obaveštenje otvara odgovarajući tab.
+  registerNativeNotificationActions();
   nativeListen("LocalNotifications", "localNotificationActionPerformed", (event) => {
+    const actionId = String(event?.actionId || "");
+    if (actionId === "water-250" || actionId === "meal-done") {
+      pendingNotificationAction = { actionId, extra: event?.notification?.extra || {} };
+      applyPendingNotificationAction();
+      return;
+    }
     const tab = event?.notification?.extra?.tab;
-    if (tab && state.authUser && tab !== state.activeTab) {
+    const notifiedDate = normalizeDateValue(event?.notification?.extra?.date);
+    if (notifiedDate && notifiedDate === getTodayDateValue()) {
+      state.selectedWeekday = getTodayWeekday();
+      state.selectedWeekTrack = getCurrentWeekTrack();
+    }
+    if (!state.authUser) return;
+    if (tab && tab !== state.activeTab) {
       tabScrollPositions[state.activeTab] = window.scrollY;
       state.activeTab = tab;
       state.navMenuOpen = false;
       render();
       window.scrollTo(0, 0);
+    } else if (notifiedDate) {
+      render();
     }
   });
   document.addEventListener("visibilitychange", () => {
@@ -9364,9 +9482,10 @@ function renderNotificationsSection() {
       ${renderSectionLead("Obaveštenja", "")}
       <p class="footer-note notifications-lead">${
         NATIVE_APP
-          ? "Podsetnici stižu kao obaveštenja na ovom telefonu, i kad je aplikacija zatvorena. Obroci i trening se zakazuju za naredne dane svaki put kad otvoriš aplikaciju."
+          ? "Podsetnici stižu kao obaveštenja na ovom telefonu, tačno u minut, i kad je aplikacija zatvorena. Na vodi je dugme „+250 ml“, a na obroku „Pojedeno“. Zakazuju se za 4 dana unapred i osvežavaju kad otvoriš aplikaciju."
           : "Podsetnici stižu na Telegram. Proveravaju se na svakih 10 minuta, pa poruka ume da kasni do 15 minuta."
       }</p>
+      ${renderNativeNotifyStatus()}
       <div class="settings-grid">
         <article class="status-summary-card notify-card">
           <div class="status-summary-copy">
@@ -11999,9 +12118,8 @@ function renderPlanSupplementsSection() {
   `;
 }
 
-function getTodayWaterMl() {
-  const today = getTodayDateValue();
-  return Math.max(0, Math.round(toNumber((store.waterByDate || {})[today]) || 0));
+function getTodayWaterMl(date = getTodayDateValue()) {
+  return Math.max(0, Math.round(toNumber((store.waterByDate || {})[date]) || 0));
 }
 
 // ---- Kafa -----------------------------------------------------------------
@@ -12047,8 +12165,25 @@ function isSelectedDayLoggable() {
   return WEEKDAYS.indexOf(state.selectedWeekday) <= WEEKDAYS.indexOf(getTodayWeekday());
 }
 
+// Datum dana na ekranu „Danas“ za dnevnik (voda, kafa, koraci, san, Zdravlje):
+// danas ili raniji dan ove nedelje. Za dane koji su samo plan (kasnije ove
+// nedelje, sledeća nedelja) vraća "": tamo nema šta da se upiše.
+function getPlanLogDateValue() {
+  if (isSelectedDayToday()) return getTodayDateValue();
+  return isSelectedDayLoggable() ? getCurrentWeekDateValue(state.selectedWeekday) : "";
+}
+
+// „danas“, „juče“ ili „u utorak“: za natpise na pločicama izabranog dana.
+function getPlanLogDayPhrase(dateValue = getPlanLogDateValue()) {
+  if (!dateValue || dateValue === getTodayDateValue()) return "danas";
+  if (daysBetweenDateValues(dateValue, getTodayDateValue()) === 1) return "juče";
+  const weekday = weekdayFromDateValue(dateValue);
+  return weekday ? `za ${weekdayLabel(weekday).toLowerCase()}` : formatDateValueLabel(dateValue);
+}
+
 function getSelectedDayCoffeeTotals() {
-  return isSelectedDayToday() ? getCoffeeTotalsForDate(getTodayDateValue()) : { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+  const date = getPlanLogDateValue();
+  return date ? getCoffeeTotalsForDate(date) : { kcal: 0, protein: 0, carbs: 0, fat: 0 };
 }
 
 // 1 šoljica, 2-4 šoljice, 5+ šoljica (i 11-14 idu na „šoljica“).
@@ -12106,13 +12241,14 @@ function renderTodayRow({ key, icon, label, value, sub = "", action = "", editor
 }
 
 function renderPlanCoffeeTile() {
-  // Samo na današnjem danu. Kafa se beleži po datumu i ulazi u zbir samo danas
-  // (getSelectedDayCoffeeTotals), pa bi na utorku pisalo „1 šoljica · 10 kcal“
-  // pored prstena koji tih 10 kcal ne broji — kontradikcija na istom ekranu.
-  if (!isSelectedDayToday()) {
+  // Na danu dnevnika (danas ili raniji dan ove nedelje): kafa se beleži po
+  // datumu i ulazi u zbir tog dana (getSelectedDayCoffeeTotals). Dan iz plana
+  // je nema, jer se kafa ne planira nego pije.
+  const date = getPlanLogDateValue();
+  if (!date) {
     return "";
   }
-  const cups = getTodayCoffeeCups();
+  const cups = getCoffeeCupsForDate(date);
   const cupKcal = getCoffeeCupKcal();
   // Bez kcal po šoljici pločica je samo brojač — tada ni ne piše kalorije.
   return renderTodayTile({
@@ -12392,12 +12528,22 @@ function closeBreath() {
 }
 
 function renderPlanGlanceRows() {
-  const water = getTodayWaterMl();
+  const logDate = getPlanLogDateValue();
+  if (!logDate) {
+    return `
+    <p class="today-plan-note">Plan za ${escapeHtml(weekdayLabel(state.selectedWeekday).toLowerCase())}. Voda, koraci i san se upisuju tog dana.</p>
+    <div class="today-rows">
+      ${renderPlanTrainingBurnRow()}
+      ${renderPlanWeightRow()}
+    </div>`;
+  }
+  const dayPhrase = getPlanLogDayPhrase(logDate);
+  const water = getTodayWaterMl(logDate);
   const waterTarget = Math.max(0, Math.round(toNumber(store.goals?.waterMl) || 2500));
   const waterPct = waterTarget ? Math.min(100, Math.round((water / waterTarget) * 100)) : 0;
   const waterDone = waterTarget > 0 && water >= waterTarget;
   const toL = (ml) => (ml % 1000 === 0 ? String(ml / 1000) : formatDecimal(ml / 1000, 1));
-  const steps = getTodaySteps();
+  const steps = getTodaySteps(logDate);
   const stepsGoal = Math.max(0, Math.round(toNumber(store.goals?.stepsGoal) || 10000));
   const stepsPct = stepsGoal ? Math.min(100, Math.round((steps / stepsGoal) * 100)) : 0;
   const stepsDone = stepsGoal > 0 && steps >= stepsGoal;
@@ -12422,14 +12568,14 @@ function renderPlanGlanceRows() {
       meta: renderTodayTileBar(stepsPct, `od ${fmt(stepsGoal)}`),
       editor: state.stepsEditOpen
         ? `<div class="plan-glance-edit today-editor">
-            <input class="steps-input" id="steps-input" type="number" inputmode="numeric" min="0" step="100" placeholder="npr. 8432 sa sata" value="${steps || ""}" aria-label="Koraci danas" />
+            <input class="steps-input" id="steps-input" type="number" inputmode="numeric" min="0" step="100" placeholder="npr. 8432 sa sata" value="${steps || ""}" aria-label="Koraci ${escapeHtml(dayPhrase)}" />
             <button class="solid-button" type="button" data-action="set-steps">Sačuvaj</button>
           </div>`
         : "",
       action: `<button class="today-btn ${state.stepsEditOpen ? "is-active" : ""}" type="button" data-action="toggle-steps-edit" aria-label="${state.stepsEditOpen ? "Zatvori unos koraka" : "Unesi korake"}">${state.stepsEditOpen ? "Zatvori" : "Unesi"}</button>`,
     }),
     renderPlanCoffeeTile(),
-    renderPlanSleepTile(),
+    renderPlanSleepTile(logDate),
   ].filter(Boolean);
   return `
     <div class="today-tiles">${tiles.join("")}</div>
@@ -12448,8 +12594,8 @@ function getSleepEntry(dateValue = getTodayDateValue()) {
   return entry && typeof entry === "object" ? entry : null;
 }
 
-function renderPlanSleepTile() {
-  const entry = getSleepEntry();
+function renderPlanSleepTile(date = getTodayDateValue()) {
+  const entry = getSleepEntry(date);
   const open = state.sleepEditOpen;
   const hours = toNumber(entry?.hours);
   const energy = Math.round(toNumber(entry?.energy));
@@ -12555,9 +12701,8 @@ function renderPlanWeightRow() {
   });
 }
 
-function getTodaySteps() {
-  const today = getTodayDateValue();
-  return Math.max(0, Math.round(toNumber((store.stepsByDate || {})[today]) || 0));
+function getTodaySteps(date = getTodayDateValue()) {
+  return Math.max(0, Math.round(toNumber((store.stepsByDate || {})[date]) || 0));
 }
 
 // Rough distance from step count (avg stride ~0.76 m) — informational only.
@@ -12594,7 +12739,10 @@ function shouldShowActivitySection() {
 // (HealthKit), bez Prečice i clipboard-a.
 function renderHealthKitActivitySection() {
   const connected = isHealthKitConnected();
-  const activity = getActivityForDate(getTodayDateValue());
+  const logDate = getPlanLogDateValue();
+  const isToday = logDate === getTodayDateValue();
+  const dayName = weekdayLabel(state.selectedWeekday).toLowerCase();
+  const activity = logDate ? getActivityForDate(logDate) : null;
   const pills = [];
   if (activity) {
     if (activity.moveKcal != null) pills.push({ text: `${activity.moveKcal} kcal aktivnosti`, strong: true });
@@ -12609,7 +12757,7 @@ function renderHealthKitActivitySection() {
   return `
     <details class="section form-collapse form-collapse--view plan-activity-section plan-health-section" open>
       <summary>
-        <span class="form-collapse-title">Apple Zdravlje</span>
+        <span class="form-collapse-title">Apple Zdravlje${logDate && !isToday ? ` <span class="health-day-tag">· ${escapeHtml(getPlanLogDayPhrase(logDate) === "juče" ? "juče" : dayName)}</span>` : ""}</span>
         ${activity?.moveKcal != null ? `<span class="pill strong">${activity.moveKcal} kcal</span>` : ""}
         <span class="form-collapse-icon form-collapse-icon--chevron" aria-hidden="true">${renderChevronIcon(false)}</span>
       </summary>
@@ -12634,7 +12782,14 @@ function renderHealthKitActivitySection() {
                       .join("")}</div>`
                   : ""
               }`
-            : `<div class="empty">Za danas u Zdravlju još nema podataka.</div>`
+            : `<div class="empty">${
+                !logDate
+                  ? `Podaci za ${escapeHtml(dayName)} stižu tog dana.`
+                  : isToday
+                    ? "Za danas u Zdravlju još nema podataka. Ako znaš da ih ima, proveri dozvole u Zdravlju."
+                    : `Za ${escapeHtml(getPlanLogDayPhrase(logDate) === "juče" ? "juče" : dayName)} u Zdravlju nema podataka.`
+              }</div>
+              ${logDate ? `<button class="text-link-button health-open-link" type="button" data-action="open-health-app">Otvori Zdravlje</button>` : ""}`
           : ""
       }
       <div class="run-import-bar ${connected ? "is-loaded" : ""}">
@@ -22418,8 +22573,8 @@ async function handleDocumentClick(event) {
 
   if (action === "save-sleep") {
     const hours = Math.min(16, Math.max(0, roundValue(toNumber(document.querySelector("#sleep-hours-input")?.value), 1)));
-    const energy = Math.round(toNumber(state.sleepDraftEnergy ?? getSleepEntry()?.energy));
-    const today = getTodayDateValue();
+    const today = getPlanLogDateValue() || getTodayDateValue();
+    const energy = Math.round(toNumber(state.sleepDraftEnergy ?? getSleepEntry(today)?.energy));
     store.sleepByDate = store.sleepByDate && typeof store.sleepByDate === "object" ? store.sleepByDate : {};
     if (!(hours > 0) && !(energy > 0)) {
       delete store.sleepByDate[today];
@@ -23216,7 +23371,7 @@ async function handleDocumentClick(event) {
     if (!delta) {
       return;
     }
-    const today = getTodayDateValue();
+    const today = getPlanLogDateValue() || getTodayDateValue();
     store.waterByDate = store.waterByDate && typeof store.waterByDate === "object" ? store.waterByDate : {};
     const next = Math.max(0, Math.round((toNumber(store.waterByDate[today]) || 0) + delta));
     store.waterByDate[today] = next;
@@ -23230,7 +23385,7 @@ async function handleDocumentClick(event) {
     if (!delta) {
       return;
     }
-    const today = getTodayDateValue();
+    const today = getPlanLogDateValue() || getTodayDateValue();
     store.coffeeByDate = store.coffeeByDate && typeof store.coffeeByDate === "object" ? store.coffeeByDate : {};
     const next = Math.max(0, Math.round((toNumber(store.coffeeByDate[today]) || 0) + delta));
     // Nula se briše, a ne upisuje: ovaj objekat ide u cloud i backup svakog dana.
@@ -23249,7 +23404,7 @@ async function handleDocumentClick(event) {
     if (!delta) {
       return;
     }
-    const today = getTodayDateValue();
+    const today = getPlanLogDateValue() || getTodayDateValue();
     store.stepsByDate = store.stepsByDate && typeof store.stepsByDate === "object" ? store.stepsByDate : {};
     const next = Math.max(0, Math.round((toNumber(store.stepsByDate[today]) || 0) + delta));
     store.stepsByDate[today] = next;
@@ -23276,12 +23431,13 @@ async function handleDocumentClick(event) {
   if (action === "set-steps") {
     const input = document.querySelector("#steps-input");
     const value = Math.max(0, Math.round(toNumber(input?.value)));
-    const today = getTodayDateValue();
+    const today = getPlanLogDateValue() || getTodayDateValue();
     store.stepsByDate = store.stepsByDate && typeof store.stepsByDate === "object" ? store.stepsByDate : {};
     store.stepsByDate[today] = value;
     state.stepsEditOpen = false;
     persist();
-    showFeedbackToast({ title: "Koraci sačuvani", detail: `${value.toLocaleString("sr-RS")} koraka za danas.`, tone: "success" });
+    const phrase = getPlanLogDayPhrase(today);
+    showFeedbackToast({ title: "Koraci sačuvani", detail: `${value.toLocaleString("sr-RS")} koraka ${phrase === "danas" ? "za danas" : phrase === "juče" ? "za juče" : phrase}.`, tone: "success" });
     render();
     return;
   }
@@ -24240,6 +24396,20 @@ async function handleDocumentClick(event) {
     return;
   }
 
+  if (action === "open-app-settings" || action === "open-health-app") {
+    nativeCallWithTimeout("FitHealth", "openSystem", { target: action === "open-health-app" ? "health" : "settings" }, 4000).then((result) => {
+      if (!result.ok || result.value?.opened === false) {
+        showFeedbackToast({
+          title: "Ne mogu da otvorim",
+          detail: action === "open-health-app" ? "Otvori aplikaciju Zdravlje ručno." : "Otvori Podešavanja → Fit Tracker ručno.",
+          tone: "info",
+          duration: 4000,
+        });
+      }
+    });
+    return;
+  }
+
   if (action === "connect-health") {
     connectHealthKit();
     return;
@@ -24250,7 +24420,7 @@ async function handleDocumentClick(event) {
       showFeedbackToast(
         outcome?.today
           ? { title: "Osveženo iz Zdravlja", detail: describeActivityImport(outcome.today), tone: "success", duration: 3400 }
-          : { title: "Nema novih podataka", detail: "Za danas u Zdravlju još nema podataka.", tone: "info", duration: 3400 }
+          : { title: "Nema novih podataka", detail: "Za danas u Zdravlju još nema podataka. Ako znaš da ih ima, proveri dozvole: Zdravlje → profil → Aplikacije → Fit Tracker.", tone: "info", duration: 5000 }
       );
     });
     return;
@@ -27834,6 +28004,7 @@ onAuthStateChanged(firebaseAuth, async (user) => {
   render();
   hideNativeSplash();
   scheduleNativeNotifications(0);
+  applyPendingNotificationAction();
 });
 
 render();

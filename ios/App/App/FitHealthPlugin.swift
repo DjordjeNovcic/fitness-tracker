@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Capacitor
 import HealthKit
 
@@ -13,7 +14,8 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "isAvailable", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestAuthorization", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "readDays", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "readDays", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSystem", returnType: CAPPluginReturnPromise)
     ]
 
     private let healthStore = HKHealthStore()
@@ -46,6 +48,21 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         types.insert(HKObjectType.workoutType())
         return types
+    }
+
+    /// Otvara Podešavanja aplikacije (dozvole za obaveštenja) ili app Zdravlje.
+    @objc func openSystem(_ call: CAPPluginCall) {
+        let target = call.getString("target") ?? "settings"
+        let address = target == "health" ? "x-apple-health://" : UIApplication.openSettingsURLString
+        DispatchQueue.main.async {
+            guard let url = URL(string: address) else {
+                call.resolve(["opened": false])
+                return
+            }
+            UIApplication.shared.open(url, options: [:]) { opened in
+                call.resolve(["opened": opened])
+            }
+        }
     }
 
     @objc func isAvailable(_ call: CAPPluginCall) {

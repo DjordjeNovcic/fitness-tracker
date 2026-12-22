@@ -22866,3 +22866,58 @@ html.is-native-ios :is(button, [role="button"], a[href], .chip):not(.tab-bar-ite
 .plan-health-section .plan-activity-workouts {
   margin-top: 8px;
 }
+
+/* Danas: dan iz plana nema dnevnik (voda, koraci, san se upisuju tog dana). */
+.today-plan-note {
+  margin: 0 0 10px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.health-day-tag {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.plan-health-section .health-open-link {
+  margin-top: 8px;
+}
+
+/* Obaveštenja u iOS aplikaciji: da li telefon sme da ih prikaže. */
+.native-notify-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface-strong);
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.35;
+}
+
+.native-notify-status-text {
+  flex: 1 1 auto;
+}
+
+.native-notify-status.is-granted {
+  border-color: transparent;
+  background: var(--status-success-bg, var(--accent-soft));
+  color: var(--status-success-text);
+}
+
+.native-notify-status.is-denied {
+  border-color: transparent;
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+
+.native-notify-status .ghost-button {
+  flex: 0 0 auto;
+}

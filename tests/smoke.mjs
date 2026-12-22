@@ -351,6 +351,45 @@ async function checkNative() {
     const health = await page.evaluate(() => document.querySelector(".plan-health-section")?.textContent || "");
     if (!/6\.421 koraka|6\s?421 koraka/.test(health)) fail(label, "koraci iz Zdravlja se ne vide na Danas");
     if (!/Trčanje/.test(health)) fail(label, "trening iz Zdravlja se ne vidi");
+    // Izabran juče: Zdravlje i pločice pokazuju juče, ne danas (osim ponedeljkom,
+    // kad je juče prošla nedelja i dan nije u dnevniku).
+    const yesterday = await page.evaluate(() => {
+      const names = ["Nedelja", "Ponedeljak", "Utorak", "Sreda", "Cetvrtak", "Petak", "Subota"];
+      const date = new Date();
+      date.setDate(date.getDate() - 1);
+      return new Date().getDay() === 1 ? "" : names[date.getDay()];
+    });
+    const dayChip = yesterday ? page.locator(`.chip[data-action="select-weekday"][data-weekday="${yesterday}"]`).first() : null;
+    if (dayChip && (await dayChip.count())) {
+      await dayChip.click();
+      await page.waitForTimeout(400);
+      const past = await page.evaluate(() => ({
+        health: document.querySelector(".plan-health-section")?.textContent || "",
+        steps: document.querySelector(".today-tile--steps .today-tile-value")?.textContent || "",
+      }));
+      if (!/9\.100 koraka|9\s?100 koraka/.test(past.health)) fail(label, `Zdravlje za juče ne pokazuje jučerašnje korake (${past.health.slice(0, 80)})`);
+      if (/6\.421/.test(past.health)) fail(label, "Zdravlje za juče pokazuje današnje podatke");
+      if (!/9\.100|9\s?100/.test(past.steps)) fail(label, `pločica Koraci za juče: ${past.steps}`);
+    }
+  }
+  // Voda: podsetnici sa dugmetom „+250 ml“ i registrovane radnje.
+  await page.evaluate(() => (location.hash = "goals"));
+  await page.waitForTimeout(400);
+  const notifyView = page.locator('[data-action="set-goals-view"][data-view="obavestenja"]');
+  if (await notifyView.count()) await notifyView.click();
+  await page.waitForTimeout(300);
+  const water = page.locator('input[data-path="water.on"]');
+  if (await water.count()) {
+    if (!(await water.isChecked())) await water.click({ force: true });
+    await page.waitForTimeout(2500);
+    const notify = await page.evaluate(() => ({
+      types: window.__nativeCalls.some((call) => call[1] === "registerActionTypes"),
+      water: (window.__nativeCalls.filter((call) => call[1] === "schedule").at(-1)?.[2]?.notifications || []).filter((item) => item.actionTypeId === "FT_WATER").length,
+      status: document.querySelector("[data-native-notify-status]")?.textContent || "",
+    }));
+    if (!notify.types) fail(label, "radnje na obaveštenjima nisu registrovane");
+    if (!notify.water) fail(label, "voda nije zakazana sa dugmetom +250 ml");
+    if (!/zakazano/.test(notify.status)) fail(label, `status obaveštenja: ${notify.status.trim()}`);
   }
   errors.forEach((message) => fail(label, `JS greška: ${message}`));
   await close();
