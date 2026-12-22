@@ -62,6 +62,13 @@ jobs:
           printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
           sed "s/TEAM_ID_PLACEHOLDER/$APPLE_TEAM_ID/" ios/ci/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
 
+      # Zdravlje (HealthKit) mora da bude uključeno na App ID-ju, inače
+      # profil za App Store nema tu dozvolu. Idempotentno.
+      - name: HealthKit na App ID-ju
+        run: |
+          ruby ios/ci/ensure-capability.rb "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$RUNNER_TEMP/keys/AuthKey.p8" \
+            "$(node -p "require('./capacitor.config.json').appId")" HEALTHKIT
+
       - name: Archive
         run: |
           xcodebuild archive \
@@ -78,6 +85,19 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             MARKETING_VERSION="${{ inputs.marketing_version }}" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+
+      # Arhiva je nepotpisana (razvojni potpis traži registrovan uređaj), a
+      # bez potpisa se gube entitlements (HealthKit). Ad-hoc potpis ih vrati u
+      # binarni fajl; export ga zatim prepotpiše za App Store sa istim
+      # entitlements-ima.
+      - name: Entitlements u arhivu
+        run: |
+          APP="$RUNNER_TEMP/App.xcarchive/Products/Applications/App.app"
+          if [ -d "$APP/Frameworks" ]; then
+            find "$APP/Frameworks" -maxdepth 1 \( -name "*.framework" -o -name "*.dylib" \) -print0 | xargs -0 -I{} codesign --force --sign - {}
+          fi
+          codesign --force --sign - --entitlements ios/App/App/App.entitlements "$APP"
+          codesign -d --entitlements - "$APP"
 
       - name: Upload na TestFlight
         run: |

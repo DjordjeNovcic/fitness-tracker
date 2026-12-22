@@ -1141,7 +1141,10 @@ function initNativeApp() {
     }
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") scheduleNativeNotifications(300);
+    if (document.visibilityState === "visible") {
+      scheduleNativeNotifications(300);
+      syncHealthKit({ days: 3 });
+    }
   });
   // Ako nešto zapne pri pokretanju, splash ne sme da ostane zauvek.
   window.setTimeout(hideNativeSplash, 4000);
@@ -1300,6 +1303,9 @@ function normalizeStoreSnapshot(rawStore = {}, fallback = cloneSeed()) {
     // Podaci sa sata: koji dan iz users/{uid}/app/health je već primenjen.
     healthAppliedAt:
       rawStore.healthAppliedAt && typeof rawStore.healthAppliedAt === "object" && !Array.isArray(rawStore.healthAppliedAt) ? rawStore.healthAppliedAt : {},
+    // iOS app: potpis poslednjeg dana primenjenog iz Apple Zdravlja (HealthKit).
+    healthKitApplied:
+      rawStore.healthKitApplied && typeof rawStore.healthKitApplied === "object" && !Array.isArray(rawStore.healthKitApplied) ? rawStore.healthKitApplied : {},
     mealSchedule: normalizeMealSchedule(rawStore.mealSchedule),
     notifications: normalizeNotifications(rawStore.notifications, rawStore.mealSchedule),
     favoriteMeals: Array.isArray(rawStore.favoriteMeals) ? rawStore.favoriteMeals : fallback.favoriteMeals || [],
@@ -1428,6 +1434,10 @@ function ensureStoreCollections(targetStore) {
   targetStore.healthAppliedAt =
     targetStore.healthAppliedAt && typeof targetStore.healthAppliedAt === "object" && !Array.isArray(targetStore.healthAppliedAt)
       ? targetStore.healthAppliedAt
+      : {};
+  targetStore.healthKitApplied =
+    targetStore.healthKitApplied && typeof targetStore.healthKitApplied === "object" && !Array.isArray(targetStore.healthKitApplied)
+      ? targetStore.healthKitApplied
       : {};
   targetStore.mealSchedule = normalizeMealSchedule(targetStore.mealSchedule);
   targetStore.notifications = normalizeNotifications(targetStore.notifications, targetStore.mealSchedule);
@@ -2315,6 +2325,148 @@ async function pullHealthInbox() {
     return false;
   } finally {
     healthInboxInFlight = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Apple Zdravlje (HealthKit) u iOS aplikaciji. Nativni plugin FitHealth
+// (ios/App/App/FitHealthPlugin.swift) vrati dane sa koracima, Move kcal,
+// vežbanjem, stajanjem, distancom, snom, težinom i treninzima; ovde idu kroz
+// isti applyActivityImport kao Prečica. Veza je po uređaju (localStorage), a
+// potpis primenjenog dana je u store-u, pa se nepromenjen dan ne upisuje ponovo.
+// ---------------------------------------------------------------------------
+const HEALTHKIT_FLAG_KEY = "ft-healthkit";
+let healthKitSyncing = false;
+let healthKitLastSyncAt = 0;
+
+function isHealthKitConnected() {
+  if (!IS_NATIVE_IOS) return false;
+  try {
+    return localStorage.getItem(HEALTHKIT_FLAG_KEY) === "1";
+  } catch (error) {
+    return false;
+  }
+}
+
+function setHealthKitConnected(connected) {
+  try {
+    if (connected) localStorage.setItem(HEALTHKIT_FLAG_KEY, "1");
+    else localStorage.removeItem(HEALTHKIT_FLAG_KEY);
+  } catch (error) {
+    /* bez lokalnog skladišta veza važi samo do zatvaranja */
+  }
+}
+
+// Dan iz Zdravlja → zapis za applyActivityImport. Move kcal ide u potrošnju po
+// danu u nedelji, koja se briše svake nedelje, pa se upisuje samo za tekuću.
+function buildHealthKitRecord(day, weekStart) {
+  const date = normalizeDateValue(day?.date);
+  if (!date) return null;
+  const positive = (value, digits = 0) => {
+    const number = roundValue(toNumber(value), digits);
+    return number > 0 ? number : null;
+  };
+  const weightKg = positive(day.weightKg, 1);
+  const sleepHours = positive(day.sleepHours, 1);
+  const record = {
+    date,
+    moveKcal: date >= weekStart ? positive(day.moveKcal) : null,
+    exerciseMin: positive(day.exerciseMin),
+    standHours: positive(day.standHours),
+    steps: positive(day.steps),
+    distanceKm: positive(day.distanceKm, 2),
+    workouts: (Array.isArray(day.workouts) ? day.workouts : [])
+      .map((workout) => ({
+        name: String(workout?.name || "Trening"),
+        durationSec: positive(workout?.durationSec),
+        kcal: positive(workout?.kcal),
+      }))
+      .slice(0, 8),
+    weightKg: weightKg && weightKg >= 25 && weightKg <= 350 ? weightKg : null,
+    sleepHours: sleepHours && sleepHours <= 16 ? sleepHours : null,
+    source: "healthkit",
+  };
+  const hasAny = ["moveKcal", "exerciseMin", "standHours", "steps", "distanceKm", "weightKg", "sleepHours"].some((key) => record[key] != null) || record.workouts.length > 0;
+  return hasAny ? record : null;
+}
+
+async function syncHealthKit({ days = 7, manual = false } = {}) {
+  if (!isHealthKitConnected() || healthKitSyncing || !state.authUser || !state.authReady || isHydratingCloudState || state.syncConflict) {
+    return null;
+  }
+  if (!manual && Date.now() - healthKitLastSyncAt < 60 * 1000) {
+    return null;
+  }
+  healthKitSyncing = true;
+  try {
+    const result = await nativeCall("FitHealth", "readDays", { days });
+    if (!result) return null;
+    healthKitLastSyncAt = Date.now();
+    const weekStart = getCurrentWeekId();
+    store.healthKitApplied = store.healthKitApplied && typeof store.healthKitApplied === "object" ? store.healthKitApplied : {};
+    let found = 0;
+    let changed = 0;
+    (Array.isArray(result.days) ? result.days : [])
+      .slice()
+      .sort((a, b) => String(a?.date || "").localeCompare(String(b?.date || "")))
+      .forEach((day) => {
+        const record = buildHealthKitRecord(day, weekStart);
+        if (!record) return;
+        found += 1;
+        const signature = JSON.stringify(record);
+        if (store.healthKitApplied[record.date] === signature) return;
+        store.healthKitApplied[record.date] = signature;
+        applyActivityImport(record);
+        changed += 1;
+      });
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - 40);
+    const cutoff = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, "0")}-${String(cutoffDate.getDate()).padStart(2, "0")}`;
+    Object.keys(store.healthKitApplied).forEach((date) => {
+      if (date < cutoff) delete store.healthKitApplied[date];
+    });
+    if (changed) {
+      const active = document.activeElement;
+      const typing = active instanceof HTMLElement && active.matches("input, textarea, select, [contenteditable]");
+      // Ne prekidaj kucanje: prikaz se osveži na sledeći render.
+      if (!typing || manual) render();
+    }
+    return { found, changed, today: getActivityForDate(getTodayDateValue()) };
+  } finally {
+    healthKitSyncing = false;
+  }
+}
+
+async function connectHealthKit() {
+  if (!IS_NATIVE_IOS) return;
+  const availability = await nativeCall("FitHealth", "isAvailable");
+  if (!availability?.available) {
+    showFeedbackToast({ title: "Zdravlje nije dostupno", detail: "Ovaj uređaj nema Apple Zdravlje.", tone: "warning", duration: 4000 });
+    return;
+  }
+  const granted = await nativeCall("FitHealth", "requestAuthorization");
+  if (!granted) {
+    showFeedbackToast({ title: "Nije povezano", detail: "Pokušaj ponovo, ili proveri Podešavanja → Zdravlje.", tone: "error", duration: 4500 });
+    return;
+  }
+  setHealthKitConnected(true);
+  render();
+  const outcome = await syncHealthKit({ days: 14, manual: true });
+  if (outcome?.found) {
+    showFeedbackToast({
+      title: "Apple Zdravlje je povezano",
+      detail: outcome.today ? describeActivityImport(outcome.today) : `Učitano ${outcome.found} dana iz Zdravlja.`,
+      tone: "success",
+      duration: 4200,
+    });
+  } else {
+    // iOS ne kaže da li je čitanje odbijeno: tada jednostavno nema podataka.
+    showFeedbackToast({
+      title: "Povezano, ali nema podataka",
+      detail: "Ako si nešto isključio: Podešavanja → Zdravlje → Pristup podacima i uređaji → Fit Tracker.",
+      tone: "info",
+      duration: 6500,
+    });
   }
 }
 
@@ -10174,6 +10326,7 @@ function renderActionIcon(kind) {
     up: '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M6 15l6-6 6 6"/>',
     down: '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/>',
     "chevron-right": '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/>',
+    heart: '<path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20Z"/>',
     flash: '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M13 2 3.5 14h6.2l-1.4 8L20.5 9h-6.2Z"/>',
     spinner: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="34 16"/>',
   };
@@ -12382,7 +12535,68 @@ function shouldShowActivitySection() {
   return Object.keys(store.activityByDate || {}).length > 0;
 }
 
+// iOS aplikacija: isti pregled, ali podaci stižu sami iz Apple Zdravlja
+// (HealthKit), bez Prečice i clipboard-a.
+function renderHealthKitActivitySection() {
+  const connected = isHealthKitConnected();
+  const activity = getActivityForDate(getTodayDateValue());
+  const pills = [];
+  if (activity) {
+    if (activity.moveKcal != null) pills.push({ text: `${activity.moveKcal} kcal aktivnosti`, strong: true });
+    if (activity.steps != null) pills.push({ text: `${activity.steps.toLocaleString("sr-RS")} koraka` });
+    if (activity.exerciseMin != null) pills.push({ text: `${activity.exerciseMin} min vežbanja` });
+    if (activity.standHours != null) pills.push({ text: `${activity.standHours} h stajanja` });
+    if (activity.distanceKm != null) pills.push({ text: `${formatDecimal(activity.distanceKm, 2)} km` });
+    if (activity.sleepHours != null) pills.push({ text: `${formatDecimal(activity.sleepHours, 1)} h sna` });
+    if (activity.weightKg != null) pills.push({ text: `${formatDecimal(activity.weightKg, 1)} kg` });
+  }
+  const workouts = Array.isArray(activity?.workouts) ? activity.workouts : [];
+  return `
+    <details class="section form-collapse form-collapse--view plan-activity-section plan-health-section" open>
+      <summary>
+        <span class="form-collapse-title">Apple Zdravlje</span>
+        ${activity?.moveKcal != null ? `<span class="pill strong">${activity.moveKcal} kcal</span>` : ""}
+        <span class="form-collapse-icon form-collapse-icon--chevron" aria-hidden="true">${renderChevronIcon(false)}</span>
+      </summary>
+      <p class="footer-note plan-activity-intro">${
+        connected
+          ? "Koraci, aktivne kalorije, vežbanje, san i težina stižu sami iz Zdravlja kad otvoriš aplikaciju. Aktivne (Move) kalorije ulaze u dnevni bilans, osim na danima gde si kalorije treninga upisao po sekcijama."
+          : "Poveži Apple Zdravlje (Health) i dnevni pregled se popunjava sam: koraci, aktivne kalorije, vežbanje, stajanje, san, težina i treninzi sa sata. Fit Tracker samo čita, ništa ne upisuje u Zdravlje."
+      }</p>
+      ${
+        connected
+          ? pills.length || workouts.length
+            ? `<div class="pill-row plan-activity-metrics">
+                ${pills.map((pill) => `<span class="pill${pill.strong ? " strong" : ""}">${escapeHtml(pill.text)}</span>`).join("")}
+              </div>
+              ${
+                workouts.length
+                  ? `<div class="pill-row plan-activity-workouts">${workouts
+                      .map(
+                        (workout) =>
+                          `<span class="pill strong">${escapeHtml(workout.name)}${workout.durationSec ? ` · ${formatRunDuration(workout.durationSec)}` : ""}${workout.kcal ? ` · ${workout.kcal} kcal` : ""}</span>`
+                      )
+                      .join("")}</div>`
+                  : ""
+              }`
+            : `<div class="empty">Za danas u Zdravlju još nema podataka.</div>`
+          : ""
+      }
+      <div class="run-import-bar ${connected ? "is-loaded" : ""}">
+        ${
+          connected
+            ? `<button class="ghost-button button-with-icon run-import-button" type="button" data-action="sync-health">${renderButtonContent("Osveži", "refresh")}</button>`
+            : `<button class="solid-button button-with-icon run-import-button" type="button" data-action="connect-health">${renderButtonContent("Poveži Zdravlje", "heart")}</button>`
+        }
+      </div>
+    </details>
+  `;
+}
+
 function renderPlanActivitySection() {
+  if (IS_NATIVE_IOS) {
+    return renderHealthKitActivitySection();
+  }
   if (!shouldShowActivitySection()) {
     return "";
   }
@@ -18127,6 +18341,20 @@ function renderAccountSection() {
           actions: `${NATIVE_APP ? "" : `<button class="ghost-button button-with-icon" type="button" data-action="force-refresh" title="Povuci najnoviju verziju aplikacije">${renderButtonContent("Osveži aplikaciju", "refresh")}</button>`}
             <button class="ghost-button signout-button button-with-icon" type="button" data-action="sign-out">${renderButtonContent("Odjavi se", "signout")}</button>`,
         })}
+        ${
+          IS_NATIVE_IOS
+            ? renderSettingsRow({
+                title: "Apple Zdravlje",
+                text: isHealthKitConnected()
+                  ? "Povezano. Koraci, aktivne kalorije, vežbanje, san i težina stižu sami (samo čitanje)."
+                  : "Koraci, aktivne kalorije, vežbanje, san i težina iz Zdravlja, bez ručnog unosa. Fit Tracker samo čita.",
+                actions: isHealthKitConnected()
+                  ? `<button class="ghost-button button-with-icon" type="button" data-action="sync-health">${renderButtonContent("Osveži", "refresh")}</button>
+                     <button class="ghost-button" type="button" data-action="disconnect-health">Odvoji</button>`
+                  : `<button class="ghost-button button-with-icon" type="button" data-action="connect-health">${renderButtonContent("Poveži", "heart")}</button>`,
+              })
+            : ""
+        }
         ${renderSettingsRow({
           title: "Obaveštenja",
           text: `Satnica obroka i podsetnici (obroci, voda, trening, rezime dana) ${NATIVE_APP ? "kao obaveštenja na telefonu" : "na Telegram"}.`,
@@ -23956,6 +24184,34 @@ async function handleDocumentClick(event) {
     return;
   }
 
+  if (action === "connect-health") {
+    connectHealthKit();
+    return;
+  }
+
+  if (action === "sync-health") {
+    syncHealthKit({ days: 7, manual: true }).then((outcome) => {
+      showFeedbackToast(
+        outcome?.today
+          ? { title: "Osveženo iz Zdravlja", detail: describeActivityImport(outcome.today), tone: "success", duration: 3400 }
+          : { title: "Nema novih podataka", detail: "Za danas u Zdravlju još nema podataka.", tone: "info", duration: 3400 }
+      );
+    });
+    return;
+  }
+
+  if (action === "disconnect-health") {
+    setHealthKitConnected(false);
+    render();
+    showFeedbackToast({
+      title: "Zdravlje je odvojeno",
+      detail: "Već učitani podaci ostaju. Dozvolu skroz ukidaš u Podešavanja → Zdravlje → Pristup podacima i uređaji.",
+      tone: "info",
+      duration: 6000,
+    });
+    return;
+  }
+
   if (action === "launch-run-shortcut" || action === "launch-activity-shortcut") {
     const key = action === "launch-run-shortcut" ? "run" : "activity";
     store.shortcutNames = store.shortcutNames || { run: "", activity: "" };
@@ -27516,6 +27772,7 @@ onAuthStateChanged(firebaseAuth, async (user) => {
   }
   state.authReady = true;
   pullHealthInbox();
+  syncHealthKit({ days: 7, manual: true });
   // Cold-start preko deep-linka iz Prečice (#import-run / #import-activity).
   consumeImportFromUrl();
   render();
@@ -27662,5 +27919,6 @@ document.addEventListener("keydown", (event) => {
 window.setInterval(() => {
   if (document.visibilityState === "visible") {
     pullHealthInbox();
+    syncHealthKit();
   }
 }, 5 * 60 * 1000);

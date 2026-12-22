@@ -296,6 +296,21 @@ async function checkNative() {
         window.__nativeCalls.push([plugin, method, options]);
         if (method === "checkPermissions" || method === "requestPermissions") return Promise.resolve({ display: "granted" });
         if (method === "getPending") return Promise.resolve({ notifications: [] });
+        if (plugin === "FitHealth" && method === "isAvailable") return Promise.resolve({ available: true });
+        if (plugin === "FitHealth" && method === "requestAuthorization") return Promise.resolve({ requested: true });
+        if (plugin === "FitHealth" && method === "readDays") {
+          const day = (offset) => {
+            const date = new Date();
+            date.setDate(date.getDate() - offset);
+            return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+          };
+          return Promise.resolve({
+            days: [
+              { date: day(1), steps: 9100.4, moveKcal: 512.3, sleepHours: 7.25 },
+              { date: day(0), steps: 6420.7, moveKcal: 318.6, exerciseMin: 34.2, sleepHours: 6.8, weightKg: 81.37, workouts: [{ name: "Trčanje", durationSec: 1800, kcal: 290 }] },
+            ],
+          });
+        }
         return Promise.resolve({});
       },
       nativeCallback: (plugin, method, options) => {
@@ -324,6 +339,19 @@ async function checkNative() {
     () => window.__nativeCalls.filter((call) => call[1] === "schedule").at(-1)?.[2]?.notifications?.length || 0
   );
   if (!scheduled) fail(label, "uključen rezime dana ne zakazuje obaveštenje");
+  // Apple Zdravlje: poveži → današnji dan se upiše i prikaže na Danas.
+  await page.evaluate(() => (location.hash = "plan"));
+  await page.waitForTimeout(600);
+  const connect = page.locator('[data-action="connect-health"]').first();
+  if (!(await connect.count())) {
+    fail(label, "nema dugmeta „Poveži Zdravlje“");
+  } else {
+    await connect.click();
+    await page.waitForTimeout(1200);
+    const health = await page.evaluate(() => document.querySelector(".plan-health-section")?.textContent || "");
+    if (!/6\.421 koraka|6\s?421 koraka/.test(health)) fail(label, "koraci iz Zdravlja se ne vide na Danas");
+    if (!/Trčanje/.test(health)) fail(label, "trening iz Zdravlja se ne vidi");
+  }
   errors.forEach((message) => fail(label, `JS greška: ${message}`));
   await close();
   console.log(`  ✓ ${label}`);

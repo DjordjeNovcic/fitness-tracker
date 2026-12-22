@@ -20,12 +20,46 @@ klasa `html.is-native-ios` u CSS-u). Web i PWA se ne menjaju.
 | Ažuriranje | service worker + „Osveži aplikaciju“ | App Store (SW je isključen) |
 | Izvoz fajla | preuzimanje | sistemski „Podeli“ (Sačuvaj u Fajlove…) |
 | Prijava | `getAuth` | `initializeAuth` + IndexedDB (WKWebView) |
+| Sat / Zdravlje | Prečica + Telegram inbox | **Apple Zdravlje (HealthKit)**, samo čitanje |
 
 Obaveštenja koriste podešavanja iz **Ciljevi → Obaveštenja**. Obroci i
 trening se zakazuju po datumu za naredna 4 dana, sa sadržajem iz plana.
 Raspored se osvežava na svaku izmenu i svaki povratak u aplikaciju. Voda i
 rezime dana se ponavljaju svaki dan. Dozvola za obaveštenja se traži tek kad
 korisnik sam uključi neki podsetnik.
+
+## Apple Zdravlje (HealthKit)
+
+Nativni plugin `ios/App/App/FitHealthPlugin.swift` (registruje ga
+`MainViewController.swift`) čita po danu:
+- korake, aktivne kcal (Move), minute vežbanja, sate stajanja i distancu;
+- san: spojeni intervali, na dan buđenja;
+- poslednju težinu u danu;
+- treninge.
+
+`syncHealthKit()` u `app.js` to upisuje istim `applyActivityImport` kao
+Prečica. Dan se upisuje samo kad se promenio (potpis u
+`store.healthKitApplied`). Move kcal se upisuju samo za tekuću nedelju, jer
+se potrošnja po danu u nedelji briše svake nedelje.
+
+Sinhronizacija ide:
+- posle prijave (7 dana);
+- pri svakom povratku u app (3 dana);
+- na 5 min dok je app otvorena;
+- na „Osveži“.
+
+Povezuje se na Danas → Apple Zdravlje → „Poveži Zdravlje“ ili u
+Ciljevi → Nalog. Veza važi po uređaju.
+
+Potpisivanje: arhiva u CI je nepotpisana, pa workflow pre slanja ad-hoc
+potpisom vrati `App.entitlements` (HealthKit) u binarni fajl. Pre toga
+`ios/ci/ensure-capability.rb` preko API ključa uključi HealthKit na App
+ID-ju.
+
+App Review za HealthKit:
+- u App Store opisu pomeni da app čita podatke iz Apple Health;
+- podaci se ne koriste za reklame;
+- u upitniku App Privacy, Health & Fitness je već naveden.
 
 ## Šta treba uraditi jednom (Apple nalog)
 
@@ -104,7 +138,5 @@ Safari → Develop → [telefon/simulator] daje konzolu web dela.
 
 ## Sledeće (nativno)
 
-- **HealthKit:** koraci, težina i san direktno iz Zdravlja, umesto
-  Prečice (`scripts/health-sync.mjs`). Treba Capacitor plugin + HealthKit
-  capability u Xcode-u.
+- Upis težine iz aplikacije u Zdravlje (sada je samo čitanje).
 - Widget za Danas (kcal preostalo) i Live Activity za trening.

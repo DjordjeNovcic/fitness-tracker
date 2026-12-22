@@ -22858,3 +22858,11 @@ html.is-native-ios :is(button, [role="button"], a[href], .chip):not(.tab-bar-ite
     bottom: calc(var(--ios-tabbar-top) + 10px);
   }
 }
+
+/* Apple Zdravlje (iOS app): dugme odvojeno od pilula sa podacima. */
+.plan-health-section .run-import-bar {
+  margin-top: 12px;
+}
+.plan-health-section .plan-activity-workouts {
+  margin-top: 8px;
+}
