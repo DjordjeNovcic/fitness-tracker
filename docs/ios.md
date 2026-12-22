@@ -31,7 +31,8 @@ korisnik sam uključi neki podsetnik.
 ## Apple Zdravlje (HealthKit)
 
 Nativni plugin `ios/App/App/FitHealthPlugin.swift` (registruje ga
-`MainViewController.swift`) čita po danu:
+`MainViewController.swift`, koji `SceneDelegate.swift` postavlja kao glavni
+ekran) čita po danu:
 - korake, aktivne kcal (Move), minute vežbanja, sate stajanja i distancu;
 - san: spojeni intervali, na dan buđenja;
 - poslednju težinu u danu;
