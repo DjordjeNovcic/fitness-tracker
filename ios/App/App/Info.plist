@@ -34,6 +34,8 @@
 	<string>Kamera služi za skeniranje barkoda namirnica i za slike napretka.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Fit Tracker čita korake, aktivne kalorije, vežbanje, stajanje, san, težinu i treninge iz Zdravlja, da bi ih prikazao u dnevnom pregledu i uračunao u kalorijski bilans. Ništa ne upisuje u Zdravlje.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Fit Tracker trenutno samo čita podatke iz Zdravlja i ništa u njega ne upisuje bez tvoje dozvole.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Čuvaš sliku svog napretka u galeriju.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
