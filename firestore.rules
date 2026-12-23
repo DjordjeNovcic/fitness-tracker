@@ -11,6 +11,8 @@ rules_version = '2';
 //   users/{uid}/photos/{id} -> jedna slika po dokumentu (napredak i recepti),
 //                              pokriveno istim pravilom za users/{userId}.
 //   sharedFoods/{barcode}   -> deljeni keš makroa po barkodu (barcode skener).
+//   groups/{code}           -> grupa sa pozivnim kodom (ime, ko ju je napravio).
+//   groups/{code}/members/{uid} -> red jednog člana na nedeljnoj listi.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -40,6 +42,51 @@ service cloud.firestore {
         && (request.resource.data.protein is number || request.resource.data.protein == null)
         && (request.resource.data.carbs is number   || request.resource.data.carbs == null)
         && (request.resource.data.fat is number     || request.resource.data.fat == null);
+    }
+
+
+    // Grupe (nedeljna lista po doslednosti). Grupu vidi svako ko zna kod
+    // (samo ime, da bi mogao da uđe); listu članova vide samo članovi. Svako
+    // upisuje i briše ISKLJUČIVO svoj red, sa proverenim brojevima. Nema
+    // kilograma ni hrane: samo nadimak i bodovi.
+    match /groups/{code} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
+        && code.matches('^[A-Z0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['name', 'createdBy', 'createdAt'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40;
+      allow update: if false;
+      allow delete: if request.auth != null && resource.data.createdBy == request.auth.uid;
+
+      match /members/{memberId} {
+        allow read: if request.auth != null
+          && exists(/databases/$(database)/documents/groups/$(code)/members/$(request.auth.uid));
+        allow delete: if request.auth != null && request.auth.uid == memberId;
+        allow create, update: if request.auth != null
+          && request.auth.uid == memberId
+          && exists(/databases/$(database)/documents/groups/$(code))
+          && request.resource.data.keys().hasOnly(
+               ['nickname', 'weekId', 'onTarget', 'logged', 'trainingDone', 'trainingPlanned', 'points', 'updatedAt'])
+          && request.resource.data.nickname is string
+          && request.resource.data.nickname.size() > 0
+          && request.resource.data.nickname.size() <= 24
+          && request.resource.data.weekId is string
+          && request.resource.data.weekId.size() == 10
+          && request.resource.data.onTarget is int
+          && request.resource.data.onTarget >= 0 && request.resource.data.onTarget <= 7
+          && request.resource.data.logged is int
+          && request.resource.data.logged >= 0 && request.resource.data.logged <= 7
+          && request.resource.data.trainingPlanned is int
+          && request.resource.data.trainingPlanned >= 0 && request.resource.data.trainingPlanned <= 14
+          && request.resource.data.trainingDone is int
+          && request.resource.data.trainingDone >= 0
+          && request.resource.data.trainingDone <= request.resource.data.trainingPlanned
+          && request.resource.data.points == (request.resource.data.onTarget + request.resource.data.trainingDone) * 10;
+      }
     }
 
   }

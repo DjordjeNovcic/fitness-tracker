@@ -300,6 +300,7 @@ const TABS = [
   { id: "routine", label: "Rutina", icon: "✅" },
   { id: "progress", label: "Napredak", icon: "📏" },
   { id: "goals", label: "Ciljevi", icon: "🎯" },
+  { id: "groups", label: "Grupe", icon: "🏆" },
 ];
 // Routable but hidden from the main nav: Nutricionista (rarely used; reachable
 // from a link in Namirnice). Settings is folded into the Ciljevi tab.
@@ -318,6 +319,7 @@ const TAB_META = {
   progress: { eyebrow: "Praćenje", description: "Merenja, trendovi i slike napretka kroz vreme." },
   goals: { eyebrow: "Metabolizam", description: "Profil, kalorijski cilj, makroi i nedeljni pregled u odnosu na plan." },
   settings: { eyebrow: "Sigurnost", description: "Nalog, sinhronizacija i rezervna kopija podataka." },
+  groups: { eyebrow: "Društvo", description: "Zatvorene grupe sa prijateljima i nedeljna lista po doslednosti." },
 };
 
 // Ikonice su Phosphor (MIT, icons.js, pravi ga scripts/build-icons.mjs): jedan
@@ -348,6 +350,7 @@ const NAV_GROUPS = [
   { id: "progress", label: "Napredak", icon: "progress", tabs: ["progress"] },
   { id: "routine", label: "Rutina", icon: "routine", tabs: ["routine"] },
   { id: "goals", label: "Ciljevi", icon: "goals", tabs: ["goals"] },
+  { id: "groups", label: "Grupe", icon: "groups", tabs: ["groups"] },
 ];
 // Napredak je na traci umesto Rutine (2026-10-01): to je ekran koji
 // odgovara na „da li ovo radi?“, a bio je sakriven iza „Više“.
@@ -3293,6 +3296,8 @@ function persist(rollback) {
     scheduleCloudPersist();
     scheduleNativeNotifications();
     scheduleNativeWidgetUpdate();
+    // Grupe: svoj red na listi, najviše na 10 min (publishGroupScores).
+    if (store.groups?.joined?.length) publishGroupScores();
   }
   return savedLocal;
 }
@@ -19216,6 +19221,286 @@ function buildSmoothLinePath(pts) {
   return d;
 }
 
+// ---- Grupe i nedeljna lista ----
+// Zatvorene grupe sa pozivnim kodom. Svako upisuje samo svoj red (pravila
+// baze): nadimak i doslednost ove nedelje (dani na kalorijskom cilju 80–110 %
+// i urađeni od planiranih treninga). Kilogrami se nikad ne šalju, pa brže
+// mršavljenje ne donosi bodove.
+//   groups/{kod}                 { name, createdBy, createdAt }
+//   groups/{kod}/members/{uid}   { nickname, weekId, onTarget, logged, trainingDone, trainingPlanned, points, updatedAt }
+const GROUP_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const groupBoards = {};
+let groupPublishAt = 0;
+
+function getGroupsState() {
+  store.groups = store.groups && typeof store.groups === "object" ? store.groups : {};
+  if (!Array.isArray(store.groups.joined)) store.groups.joined = [];
+  return store.groups;
+}
+
+function normalizeGroupCode(value) {
+  return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
+}
+
+function makeGroupCode() {
+  const bytes = new Uint8Array(6);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map((byte) => GROUP_CODE_ALPHABET[byte % GROUP_CODE_ALPHABET.length]).join("");
+}
+
+function getMyGroupScore() {
+  const weekId = getCurrentWeekId();
+  const days = getHistoryDays(7).filter((day) => day.date >= weekId);
+  const onTarget = days.filter((day) => isHistoryDayFinal(day) && isHistoryDayOnTarget(day.snap)).length;
+  const logged = days.filter((day) => isHistoryDayFinal(day)).length;
+  const report = getWeeklyReport();
+  const trainingPlanned = Math.min(14, report.trainingPlanned);
+  const trainingDone = Math.min(trainingPlanned, report.trainingDone);
+  return { weekId, onTarget, logged, trainingDone, trainingPlanned, points: onTarget * 10 + trainingDone * 10 };
+}
+
+function groupErrorText(error) {
+  const code = String(error?.code || error?.message || "");
+  if (code.includes("permission")) return "Server još ne dozvoljava grupe. Pravila baze treba objaviti (vidi docs/grupe.md).";
+  if (code.includes("unavailable") || code.includes("network")) return "Nema veze sa serverom. Probaj kad budeš na internetu.";
+  return "Nešto nije prošlo. Probaj ponovo.";
+}
+
+function canUseGroups() {
+  return Boolean(state.authUser && state.authReady && !isDemoAccount());
+}
+
+async function writeMyGroupRow(code) {
+  const groups = getGroupsState();
+  const score = getMyGroupScore();
+  await setDoc(doc(firebaseDb, "groups", code, "members", state.authUser.uid), {
+    nickname: String(groups.nickname || "").slice(0, 24),
+    ...score,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+async function publishGroupScores(force = false) {
+  const groups = getGroupsState();
+  if (!canUseGroups() || !groups.joined.length || !groups.nickname) return;
+  if (!force && Date.now() - groupPublishAt < 10 * 60 * 1000) return;
+  groupPublishAt = Date.now();
+  await Promise.all(groups.joined.map((group) => writeMyGroupRow(group.code).catch((error) => console.warn("[groups]", error))));
+}
+
+async function loadGroupBoard(code) {
+  groupBoards[code] = { ...(groupBoards[code] || {}), loading: true };
+  try {
+    const snapshot = await getDocs(query(collection(firebaseDb, "groups", code, "members"), limit(60)));
+    const members = [];
+    snapshot.forEach((item) => members.push({ uid: item.id, ...item.data() }));
+    groupBoards[code] = { members, loadedAt: Date.now(), loading: false };
+  } catch (error) {
+    groupBoards[code] = { members: groupBoards[code]?.members || [], loading: false, error: groupErrorText(error) };
+  }
+  if (state.activeTab === "groups") render();
+}
+
+function refreshGroupsTab() {
+  if (!canUseGroups()) return;
+  publishGroupScores().finally(() => {
+    getGroupsState().joined.forEach((group) => loadGroupBoard(group.code));
+  });
+}
+
+async function joinGroupByCode(rawCode) {
+  const code = normalizeGroupCode(rawCode);
+  const groups = getGroupsState();
+  if (code.length !== 6) {
+    showFeedbackToast({ title: "Kod ima 6 znakova", detail: "Npr. K7MPQ2. Dobiješ ga od onoga ko je napravio grupu.", tone: "info", duration: 4000 });
+    return;
+  }
+  if (groups.joined.some((group) => group.code === code)) {
+    showFeedbackToast({ title: "Već si u ovoj grupi", tone: "info" });
+    return;
+  }
+  try {
+    const snapshot = await getDoc(doc(firebaseDb, "groups", code));
+    if (!snapshot.exists()) {
+      showFeedbackToast({ title: "Nema grupe sa tim kodom", detail: "Proveri slova i brojeve.", tone: "info", duration: 4000 });
+      return;
+    }
+    await writeMyGroupRow(code);
+    groups.joined.push({ code, name: String(snapshot.data()?.name || "Grupa").slice(0, 40), joinedAt: new Date().toISOString() });
+    state.groupsForm = "";
+    persist();
+    nativeHaptic("success");
+    showFeedbackToast({ title: `Ušao si u „${groups.joined[groups.joined.length - 1].name}“`, detail: "Tvoj red na listi se osvežava sam.", tone: "success", duration: 3600 });
+    loadGroupBoard(code);
+    render();
+  } catch (error) {
+    showFeedbackToast({ title: "Ulazak nije uspeo", detail: groupErrorText(error), tone: "info", duration: 6000 });
+  }
+}
+
+async function createGroup(rawName) {
+  const name = String(rawName || "").trim().slice(0, 40);
+  const groups = getGroupsState();
+  if (!name) return;
+  try {
+    let code = "";
+    for (let attempt = 0; attempt < 4 && !code; attempt += 1) {
+      const candidate = makeGroupCode();
+      const existing = await getDoc(doc(firebaseDb, "groups", candidate));
+      if (!existing.exists()) code = candidate;
+    }
+    if (!code) throw new Error("code");
+    await setDoc(doc(firebaseDb, "groups", code), { name, createdBy: state.authUser.uid, createdAt: serverTimestamp() });
+    await writeMyGroupRow(code);
+    groups.joined.push({ code, name, joinedAt: new Date().toISOString(), owner: true });
+    state.groupsForm = "";
+    persist();
+    nativeHaptic("success");
+    showFeedbackToast({ title: `Grupa „${name}“ je spremna`, detail: `Pošalji drugarima kod ${code}.`, tone: "success", duration: 5000 });
+    loadGroupBoard(code);
+    render();
+  } catch (error) {
+    showFeedbackToast({ title: "Grupa nije napravljena", detail: groupErrorText(error), tone: "info", duration: 6000 });
+  }
+}
+
+async function leaveGroup(code) {
+  const groups = getGroupsState();
+  try {
+    await deleteDoc(doc(firebaseDb, "groups", code, "members", state.authUser.uid));
+  } catch (error) {
+    console.warn("[groups] leave", error);
+  }
+  groups.joined = groups.joined.filter((group) => group.code !== code);
+  delete groupBoards[code];
+  persist();
+  render();
+}
+
+function renderGroupBoard(group) {
+  const board = groupBoards[group.code];
+  const weekId = getCurrentWeekId();
+  const me = state.authUser?.uid;
+  const myScore = getMyGroupScore();
+  const members = (board?.members || []).map((member) =>
+    member.uid === me ? { ...member, ...myScore, nickname: getGroupsState().nickname } : member
+  );
+  // Svoj red odmah (i pre nego što server vrati listu).
+  if (board && !board.loading && !members.some((member) => member.uid === me)) {
+    members.push({ uid: me, ...myScore, nickname: getGroupsState().nickname });
+  }
+  const current = members
+    .filter((member) => member.weekId === weekId)
+    .sort((a, b) => toNumber(b.points) - toNumber(a.points) || toNumber(b.onTarget) - toNumber(a.onTarget) || String(a.nickname).localeCompare(String(b.nickname), "sr-Latn"));
+  const idle = members.filter((member) => member.weekId !== weekId);
+  let rank = 0;
+  let lastPoints = null;
+  const rows = current
+    .map((member, index) => {
+      if (member.points !== lastPoints) rank = index + 1;
+      lastPoints = member.points;
+      const medal = rank <= 3 && toNumber(member.points) > 0 ? ["🥇", "🥈", "🥉"][rank - 1] : String(rank);
+      const train = toNumber(member.trainingPlanned) ? ` · ${toNumber(member.trainingDone)}/${toNumber(member.trainingPlanned)} treninga` : "";
+      return `
+        <li class="gboard-row ${member.uid === me ? "is-me" : ""}">
+          <span class="gboard-rank ${rank <= 3 ? `is-top is-top-${rank}` : ""}">${medal}</span>
+          <span class="gboard-name"><strong>${escapeHtml(member.nickname || "Bez imena")}${member.uid === me ? " <em>(ti)</em>" : ""}</strong><span>${toNumber(member.onTarget)}/7 dana na cilju${train}</span></span>
+          <span class="gboard-points"><strong>${toNumber(member.points)}</strong><span>bod.</span></span>
+        </li>`;
+    })
+    .join("");
+  return `
+    <article class="gcard">
+      <div class="gcard-head">
+        <div>
+          <h3>${escapeHtml(group.name)}</h3>
+          <button type="button" class="gcard-code" data-action="groups-share" data-code="${group.code}" aria-label="Pošalji kod grupe ${group.code}">${renderActionIcon("share")}<span>Kod <strong>${group.code}</strong></span></button>
+        </div>
+        <button type="button" class="ghost-button gcard-refresh" data-action="groups-refresh" data-code="${group.code}" aria-label="Osveži listu">${renderActionIcon("refresh")}</button>
+      </div>
+      ${board?.error ? `<p class="gcard-error">${escapeHtml(board.error)}</p>` : ""}
+      ${
+        !board || (board.loading && !board.members?.length)
+          ? `<p class="gcard-empty">Učitavam listu…</p>`
+          : rows
+            ? `<ol class="gboard">${rows}</ol>`
+            : `<p class="gcard-empty">Još niko nije upisan ove nedelje.</p>`
+      }
+      ${idle.length ? `<p class="gcard-idle">Ove nedelje još bez upisa: ${escapeHtml(idle.map((member) => member.nickname || "Bez imena").join(", "))}</p>` : ""}
+      <button type="button" class="text-link-button gcard-leave" data-action="groups-leave" data-code="${group.code}">Izađi iz grupe</button>
+    </article>`;
+}
+
+function renderGroupsTab() {
+  const groups = getGroupsState();
+  const score = getMyGroupScore();
+  const usable = canUseGroups();
+  const form = state.groupsForm || "";
+  const nicknameMissing = !groups.nickname;
+  if (usable && state.groupsLoadedFor !== state.authUser.uid) {
+    state.groupsLoadedFor = state.authUser.uid;
+    window.setTimeout(refreshGroupsTab, 0);
+  }
+  return `
+    <section class="ghero">
+      <span class="ghero-kicker">Tvoja nedelja</span>
+      <div class="ghero-points"><strong>${score.points}</strong><span>bodova</span></div>
+      <div class="ghero-stats">
+        <span><strong>${score.onTarget}/7</strong> dana na cilju</span>
+        <span><strong>${score.trainingDone}/${score.trainingPlanned}</strong> treninga</span>
+      </div>
+      <p class="ghero-note">10 bodova za svaki dan u okviru kalorija (80–110 % cilja) i za svaki urađen trening iz plana. Lista se resetuje u ponedeljak.</p>
+    </section>
+
+    ${
+      !usable
+        ? `<section class="section"><p class="gcard-empty">${isDemoAccount() ? "Na demo nalogu grupe nisu dostupne: prijavi se svojim nalogom." : "Prijavi se da bi koristio grupe."}</p></section>`
+        : `
+    <section class="section groups-section">
+      ${renderSectionLead("Grupe", "")}
+      ${renderHelpNote("Grupe su zatvorene: ulazi se samo kodom. Drugi vide <strong>samo tvoj nadimak i bodove</strong>, nikad email, kilograme ni šta jedeš. Izlaskom iz grupe tvoj red se briše.")}
+      ${
+        nicknameMissing || form === "nickname"
+          ? `<form id="group-nickname-form" class="groups-inline-form">
+              <label for="group-nickname">Nadimak na listi</label>
+              <div class="groups-inline-row">
+                <input id="group-nickname" name="nickname" maxlength="24" autocomplete="nickname" placeholder="npr. Đole" value="${escapeHtml(groups.nickname || "")}" required />
+                <button class="solid-button" type="submit">Sačuvaj</button>
+              </div>
+            </form>`
+          : `<p class="groups-nick">Na listi si kao <strong>${escapeHtml(groups.nickname)}</strong> · <button type="button" class="text-link-button" data-action="groups-form" data-form="nickname">promeni</button></p>`
+      }
+      ${groups.joined.map((group) => renderGroupBoard(group)).join("")}
+      ${
+        nicknameMissing
+          ? ""
+          : form === "create"
+            ? `<form id="group-create-form" class="groups-inline-form">
+                <label for="group-name">Ime grupe</label>
+                <div class="groups-inline-row">
+                  <input id="group-name" name="name" maxlength="40" placeholder="npr. Ekipa iz teretane" required />
+                  <button class="solid-button" type="submit">Napravi</button>
+                </div>
+                <button type="button" class="text-link-button" data-action="groups-form" data-form="">Odustani</button>
+              </form>`
+            : form === "join"
+              ? `<form id="group-join-form" class="groups-inline-form">
+                  <label for="group-code">Kod grupe</label>
+                  <div class="groups-inline-row">
+                    <input id="group-code" name="code" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="K7MPQ2" required />
+                    <button class="solid-button" type="submit">Uđi</button>
+                  </div>
+                  <button type="button" class="text-link-button" data-action="groups-form" data-form="">Odustani</button>
+                </form>`
+              : `<div class="groups-actions">
+                  <button class="solid-button button-with-icon" type="button" data-action="groups-form" data-form="create">${renderButtonContent("Napravi grupu", "add")}</button>
+                  <button class="ghost-button button-with-icon" type="button" data-action="groups-form" data-form="join">${renderButtonContent("Uđi kodom", "go")}</button>
+                </div>`
+      }
+    </section>`
+    }`;
+}
+
 // ---- Grafikon težine (Napredak → Pregled) ----
 // Merenja + težina iz Zdravlja (vaga), po danu; merenje u aplikaciji ima
 // prednost. Isprekidana linija je pravac (linearni trend kroz period), pa
@@ -21899,6 +22184,7 @@ function renderApp() {
     routine: renderRoutineTab,
     progress: renderProgressTab,
     goals: renderGoalsTab,
+    groups: renderGroupsTab,
   };
   const activeSection = (sectionRenderers[state.activeTab] || sectionRenderers.plan)();
 
@@ -22579,6 +22865,35 @@ async function handleDocumentClick(event) {
     if ([30, 60, 90].includes(period)) {
       state.insightsPeriod = period;
       render();
+    }
+    return;
+  }
+
+  if (action === "groups-form") {
+    state.groupsForm = actionTarget.dataset.form || "";
+    render();
+    window.requestAnimationFrame(() => document.querySelector(".groups-inline-form input")?.focus());
+    return;
+  }
+  if (action === "groups-refresh") {
+    nativeHaptic("light");
+    publishGroupScores(true).finally(() => loadGroupBoard(actionTarget.dataset.code));
+    return;
+  }
+  if (action === "groups-leave") {
+    const code = actionTarget.dataset.code;
+    const group = getGroupsState().joined.find((item) => item.code === code);
+    if (group && window.confirm(`Izađi iz grupe „${group.name}“? Tvoj red na listi se briše.`)) leaveGroup(code);
+    return;
+  }
+  if (action === "groups-share") {
+    const code = actionTarget.dataset.code;
+    const group = getGroupsState().joined.find((item) => item.code === code);
+    const text = `Uđi u moju Fit Tracker grupu „${group?.name || ""}“: Grupe → Uđi kodom → ${code}`;
+    if (typeof navigator.share === "function") {
+      navigator.share({ text }).catch(() => {});
+    } else if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(code).then(() => showFeedbackToast({ title: `Kod ${code} je kopiran`, tone: "success" }));
     }
     return;
   }
@@ -27438,6 +27753,25 @@ async function handleSubmit(event) {
     persist();
     event.target.reset();
     render();
+    return;
+  }
+
+  if (event.target.id === "group-nickname-form") {
+    const nickname = String(formData.get("nickname") || "").trim().slice(0, 24);
+    if (!nickname) return;
+    getGroupsState().nickname = nickname;
+    state.groupsForm = "";
+    persist();
+    publishGroupScores(true);
+    render();
+    return;
+  }
+  if (event.target.id === "group-create-form") {
+    createGroup(formData.get("name"));
+    return;
+  }
+  if (event.target.id === "group-join-form") {
+    joinGroupByCode(formData.get("code"));
     return;
   }
 

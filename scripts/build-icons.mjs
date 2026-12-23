@@ -21,6 +21,8 @@ export const ICON_NAMES = {
   routine: "list-checks",
   progress: "chart-line-up",
   goals: "target",
+  groups: "users-three",
+  trophy: "trophy",
   settings: "gear-six",
   more: "dots-three-circle",
   // dnevne metrike
@@ -83,12 +85,12 @@ export const ICON_NAMES = {
   pace: "gauge",
 };
 
-const NAV = ["plan", "foods", "recipes", "nutrition", "training", "running", "routine", "progress", "goals", "settings", "more"];
+const NAV = ["plan", "foods", "recipes", "nutrition", "training", "running", "routine", "progress", "goals", "groups", "settings", "more"];
 // regular = navigacija i veće ikonice; bold = dugmad i sitni znaci (18px i
 // manje, gde bi tanka linija nestala); fill = aktivan tab i metrike.
 const VARIANTS = {
   regular: [...NAV, "sun", "moon", "eye", "eye-off", "menu", "bell", "lock", "unlock", "camera", "barcode", "calendar", "wind", "sparkle", "close", "search", "dots", "speaker-on", "speaker-off"],
-  bold: ["add", "edit", "delete", "save", "copy", "open", "go", "tag", "swap", "undo", "refresh", "signout", "apply", "check", "share", "close", "minus", "up", "down", "chevron-right", "chevron-left", "flash", "info", "timer", "star", "search", "arrow-up", "arrow-down", "dots", "heart", "lock", "unlock", "clock", "grid", "barcode", "distance", "pace", "running"],
+  bold: ["add", "edit", "delete", "save", "copy", "open", "go", "tag", "swap", "undo", "refresh", "signout", "apply", "check", "share", "close", "minus", "up", "down", "chevron-right", "chevron-left", "flash", "info", "timer", "star", "search", "arrow-up", "arrow-down", "dots", "heart", "lock", "unlock", "clock", "grid", "barcode", "distance", "pace", "running", "trophy"],
   fill: [...NAV, "water", "coffee", "steps", "sleep", "burn", "weight", "summary", "heart", "bell", "timer", "wind", "star", "lock", "sparkle"],
 };
 

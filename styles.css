@@ -24380,3 +24380,180 @@ svg.ph {
 :root[data-theme] label[for="goal-protein"]::before { background: #3fbf86; }
 :root[data-theme] label[for="goal-carbs"]::before { background: #3b9fe0; }
 :root[data-theme] label[for="goal-fat"]::before { background: #e0aa2e; }
+
+/* ============================================================
+   2026-12-23 — Grupe i nedeljna lista.
+   ============================================================ */
+.ghero {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 16px;
+  padding: 20px;
+  border-radius: 26px;
+  background:
+    radial-gradient(90% 70% at 100% 0%, rgba(245, 204, 110, 0.24), transparent 60%),
+    radial-gradient(80% 60% at 0% 100%, rgba(127, 227, 176, 0.18), transparent 60%),
+    linear-gradient(160deg, #0e5869, #0a4352 55%, #07313c);
+  color: #fff;
+}
+:root[data-theme="dark"] .ghero {
+  background:
+    radial-gradient(90% 70% at 100% 0%, rgba(245, 204, 110, 0.16), transparent 60%),
+    radial-gradient(80% 60% at 0% 100%, rgba(127, 227, 176, 0.12), transparent 60%),
+    linear-gradient(160deg, #0d4552, #06222a);
+}
+.ghero-kicker {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.78);
+}
+.ghero-points {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+}
+.ghero-points strong {
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.ghero-points span { font-weight: 700; color: rgba(255, 255, 255, 0.78); }
+.ghero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.ghero-stats span {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.ghero-stats strong { font-weight: 800; }
+.ghero-note {
+  margin: 12px 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.76);
+}
+.groups-nick { margin: 4px 0 14px; color: var(--ft-text-muted); font-size: 0.875rem; }
+.groups-nick strong { color: var(--ft-text); }
+.groups-inline-form {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 16px;
+}
+.groups-inline-form label { font-size: 0.875rem; font-weight: 700; }
+.groups-inline-row { display: flex; gap: 8px; }
+.groups-inline-row input { flex: 1; min-width: 0; }
+.groups-inline-row .solid-button { width: auto; flex: none; padding-inline: 18px; }
+#group-code { text-transform: uppercase; letter-spacing: 0.18em; font-weight: 800; }
+.groups-inline-form .text-link-button { justify-self: start; }
+.groups-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+.gcard {
+  margin: 0 0 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background: var(--ft-surface-sunken, rgba(0, 0, 0, 0.03));
+  border: 1px solid var(--ft-border, rgba(0, 0, 0, 0.06));
+}
+.gcard-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.gcard-head h3 { margin: 0; font-size: 1.125rem; font-weight: 800; }
+.gcard-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 10px 4px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ft-accent) 14%, transparent);
+  color: var(--ft-accent-strong, var(--ft-accent));
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.gcard-code strong { letter-spacing: 0.12em; font-weight: 800; }
+.gcard-code .button-icon svg { width: 14px; height: 14px; }
+.gcard-refresh { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; justify-content: center; }
+.gboard {
+  display: grid;
+  gap: 6px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.gboard-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--ft-surface, #fff);
+}
+.gboard-row.is-me {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ft-accent) 55%, transparent);
+}
+.gboard-rank {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ft-text) 7%, transparent);
+  font-weight: 800;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.gboard-rank.is-top { background: transparent; font-size: 1.375rem; }
+.gboard-name { display: grid; min-width: 0; }
+.gboard-name strong {
+  overflow: hidden;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gboard-name strong em { font-style: normal; font-weight: 600; color: var(--ft-text-muted); }
+.gboard-name > span { font-size: 0.75rem; font-weight: 600; color: var(--ft-text-muted); }
+.gboard-points { display: grid; justify-items: end; line-height: 1.05; }
+.gboard-points strong { font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.gboard-points span { font-size: 0.6875rem; font-weight: 600; color: var(--ft-text-muted); }
+.gcard-empty, .gcard-idle, .gcard-error {
+  margin: 12px 0 0;
+  font-size: 0.875rem;
+  color: var(--ft-text-muted);
+}
+.gcard-error { color: #b4462f; }
+:root[data-theme="dark"] .gcard-error { color: #ff9a85; }
+.gcard-leave { margin-top: 12px; font-size: 0.8125rem; }
+:root[data-theme] .groups-inline-row input {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--ft-border-strong, rgba(0, 0, 0, 0.16));
+  border-radius: 14px;
+  background: var(--ft-surface, #fff);
+  color: var(--ft-text);
+  font: inherit;
+  font-size: 1rem;
+}
+:root[data-theme] .groups-inline-row input:focus-visible {
+  outline: 3px solid var(--ft-focus-ring, #2b7fff);
+  outline-offset: 1px;
+}

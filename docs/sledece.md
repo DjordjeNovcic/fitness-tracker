@@ -1,6 +1,6 @@
 # Sledeće (plan dogovoren 23. 11. 2026)
 
-## 1. Grupe i nedeljna lista (sutra)
+## 1. Grupe i nedeljna lista (urađeno 23. 12. 2026, vidi docs/grupe.md)
 
 Cilj: podstrek među prijateljima, bez nagrađivanja nezdravog mršavljenja.
 
