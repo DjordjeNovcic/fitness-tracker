@@ -24557,3 +24557,54 @@ svg.ph {
   outline: 3px solid var(--ft-focus-ring, #2b7fff);
   outline-offset: 1px;
 }
+
+/* Profilna slika: tap na avatar menja sliku (Nalog), slika i u „Više“. */
+.profile-hero-avatar-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.profile-avatar-button {
+  position: relative;
+  display: block;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.profile-avatar-button:active { transform: scale(0.96); }
+.profile-avatar-button:focus-within {
+  outline: 3px solid var(--ft-focus-ring, #2b7fff);
+  outline-offset: 3px;
+}
+.profile-avatar-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #fff;
+  color: #0a4352;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.profile-avatar-badge svg { width: 15px; height: 15px; }
+:root[data-theme] .settings-account-section .profile-avatar-remove {
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.75rem;
+}
+:is(.profile-hero-avatar, .more-sheet-user-avatar, .app-sidebar-account-avatar).has-photo {
+  overflow: hidden;
+  padding: 0;
+  background: #0a4352;
+}
+:is(.profile-hero-avatar, .more-sheet-user-avatar, .app-sidebar-account-avatar).has-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.app-sidebar-account-avatar.has-photo { position: relative; overflow: visible; }
+.app-sidebar-account-avatar.has-photo img { border-radius: 50%; }

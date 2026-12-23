@@ -200,3 +200,11 @@ aplikacije → Fit Tracker → Instaliraj).
 - Radnje sa sata idu istim putem kao dugmad na widgetu (`pendingWaterMl`,
   `pendingMealsDone`), pa ih aplikacija upiše pri sledećem otvaranju.
 - CI pravi App ID `….watchkitapp` i po potrebi skida watchOS platformu.
+
+### Komplikacije (brojčanik sata)
+
+Target `FitWatchWidget` (ugrađen u aplikaciju za sat, bundle
+`….watchkitapp.widget`): kružna (preostale kcal kao prsten), ugaona,
+pravougaona (kcal, proteini, voda) i linijska. Čitaju snimak „Danas“ koji
+aplikacija na satu sačuva u zajednički keychain kad ga dobije od telefona.
+Dodaju se dugim pritiskom na brojčanik → Izmeni → Komplikacije → Fit Tracker.

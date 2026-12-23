@@ -1,5 +1,6 @@
 import SwiftUI
 import WatchConnectivity
+import WidgetKit
 
 /// Fit Tracker na satu: „Danas“ stiže sa telefona (WatchConnectivity,
 /// applicationContext = poslednji snimak), a dugmad šalju radnju nazad
@@ -44,6 +45,9 @@ final class WatchModel: NSObject, ObservableObject, WCSessionDelegate {
         if let data = try? JSONEncoder().encode(value) {
             UserDefaults.standard.set(data, forKey: WatchModel.storeKey)
         }
+        // Komplikacije čitaju isti snimak.
+        FitSharedStore.save(value)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     private func apply(_ context: [String: Any]) {

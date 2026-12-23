@@ -94,6 +94,14 @@ jobs:
           ruby ios/ci/ensure-capability.rb "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$RUNNER_TEMP/keys/AuthKey.p8" \
             "$(node -p "require('./capacitor.config.json').appId").watchkitapp" NONE
 
+      # Komplikacije za sat (widget unutar aplikacije za sat).
+      - name: Watch widget App ID
+        env:
+          CREATE_BUNDLE_NAME: Fit Tracker Watch Widget
+        run: |
+          ruby ios/ci/ensure-capability.rb "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$RUNNER_TEMP/keys/AuthKey.p8" \
+            "$(node -p "require('./capacitor.config.json').appId").watchkitapp.widget" NONE
+
       # watchOS SDK nije uvek instaliran uz Xcode na serveru.
       - name: watchOS platforma
         run: |
@@ -143,7 +151,14 @@ jobs:
           fi
           if [ -d "$APP/Watch" ]; then
             for WATCHAPP in "$APP"/Watch/*.app; do
-              codesign --force --sign - "$WATCHAPP"
+              # Prvo komplikacije (appex u satu), pa sama aplikacija za sat;
+              # obe dele keychain grupu sa snimkom „Danas“.
+              for WAPPEX in "$WATCHAPP"/PlugIns/*.appex; do
+                [ -d "$WAPPEX" ] || continue
+                codesign --force --sign - --entitlements "$RUNNER_TEMP/FitWidget.entitlements" "$WAPPEX"
+                codesign -d --entitlements - "$WAPPEX"
+              done
+              codesign --force --sign - --entitlements "$RUNNER_TEMP/FitWidget.entitlements" "$WATCHAPP"
               codesign -dv "$WATCHAPP"
             done
           fi

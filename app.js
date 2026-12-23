@@ -427,7 +427,7 @@ function renderMoreSheet() {
       ${
         userEmail || profileName
           ? `<button class="more-sheet-user" type="button" data-action="open-account" aria-label="Nalog i profil">
-              <span class="more-sheet-user-avatar" aria-hidden="true">${escapeHtml(userInitial)}</span>
+              ${renderAvatar("more-sheet-user-avatar", userInitial)}
               <div class="more-sheet-user-info">
                 <span class="more-sheet-user-name">${escapeHtml(displayName)}${isDemo && displayName !== "Demo nalog" ? `<span class="more-sheet-user-badge">DEMO</span>` : ""}</span>
                 ${userEmail ? `<span class="more-sheet-user-email">${escapeHtml(userEmail)}</span>` : ""}
@@ -19027,7 +19027,14 @@ function renderAccountSection() {
         if (toNumber(store.goals?.calories) > 0) facts.push(["Dnevni cilj", `${roundValue(toNumber(store.goals.calories), 0)} kcal`]);
         return `
           <div class="profile-hero">
-            <span class="profile-hero-avatar" aria-hidden="true">${escapeHtml(initial)}</span>
+            <div class="profile-hero-avatar-wrap">
+              <label class="profile-avatar-button" for="avatar-file" aria-label="${profileAvatarUrl ? "Promeni profilnu sliku" : "Dodaj profilnu sliku"}">
+                ${renderAvatar("profile-hero-avatar", initial)}
+                <span class="profile-avatar-badge" aria-hidden="true">${phIcon("camera", "regular")}</span>
+              </label>
+              <input id="avatar-file" class="sr-only" type="file" accept="image/*" />
+              ${profileAvatarUrl ? `<button type="button" class="text-link-button profile-avatar-remove" data-action="remove-avatar">Ukloni</button>` : ""}
+            </div>
             <div class="profile-hero-copy">
               <h2 class="profile-hero-name">${escapeHtml(name)}${demo && name !== "Demo nalog" ? `<span class="more-sheet-user-badge">DEMO</span>` : ""}</h2>
               ${email ? `<div class="profile-hero-email">${escapeHtml(email)}</div>` : ""}
@@ -19220,6 +19227,102 @@ function buildSmoothLinePath(pts) {
   }
   return d;
 }
+
+// ---- Profilna slika ----
+// Kvadrat 320 px (JPEG ~20–30 KB), isečen iz sredine slike. Čuva se u svom
+// dokumentu users/{uid}/app/avatar (ne u velikom dokumentu sa stanjem), a
+// lokalno u localStorage, pa se prikaže odmah pri sledećem pokretanju.
+let profileAvatarUrl = "";
+const avatarCacheKey = (uid) => `ft-avatar-${uid}`;
+
+function renderAvatar(className, initial) {
+  return profileAvatarUrl
+    ? `<span class="${className} has-photo" aria-hidden="true"><img src="${escapeHtml(profileAvatarUrl)}" alt="" /></span>`
+    : `<span class="${className}" aria-hidden="true">${escapeHtml(initial)}</span>`;
+}
+
+async function loadProfileAvatar() {
+  const uid = state.authUser?.uid;
+  if (!uid) return;
+  try {
+    profileAvatarUrl = localStorage.getItem(avatarCacheKey(uid)) || "";
+  } catch (error) {
+    profileAvatarUrl = "";
+  }
+  if (isDemoAccount()) return;
+  try {
+    const snapshot = await getDoc(doc(firebaseDb, "users", uid, "app", "avatar"));
+    const data = snapshot.exists() ? String(snapshot.data()?.data || "") : "";
+    if (data !== profileAvatarUrl && (data === "" || data.startsWith("data:image/"))) {
+      profileAvatarUrl = data;
+      try {
+        if (data) localStorage.setItem(avatarCacheKey(uid), data);
+        else localStorage.removeItem(avatarCacheKey(uid));
+      } catch (error) {
+        /* keš nije obavezan */
+      }
+      render();
+    }
+  } catch (error) {
+    console.warn("[avatar]", error);
+  }
+}
+
+async function createAvatarDataUrl(file) {
+  const image = await loadImageFromDataUrl(await readFileAsDataUrl(file));
+  const size = 320;
+  const side = Math.min(image.width, image.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+async function saveProfileAvatar(dataUrl) {
+  const uid = state.authUser?.uid;
+  if (!uid) return;
+  profileAvatarUrl = dataUrl;
+  try {
+    if (dataUrl) localStorage.setItem(avatarCacheKey(uid), dataUrl);
+    else localStorage.removeItem(avatarCacheKey(uid));
+  } catch (error) {
+    /* keš nije obavezan */
+  }
+  render();
+  if (isDemoAccount()) {
+    showFeedbackToast({ title: dataUrl ? "Slika je postavljena" : "Slika je uklonjena", detail: "Na demo nalogu ostaje samo na ovom uređaju.", tone: "info", duration: 3600 });
+    return;
+  }
+  try {
+    const ref = doc(firebaseDb, "users", uid, "app", "avatar");
+    if (dataUrl) await setDoc(ref, { data: dataUrl, updatedAt: serverTimestamp() });
+    else await deleteDoc(ref);
+    nativeHaptic("success");
+    showFeedbackToast({ title: dataUrl ? "Profilna slika je sačuvana" : "Profilna slika je uklonjena", tone: "success", duration: 2600 });
+  } catch (error) {
+    console.warn("[avatar] save", error);
+    showFeedbackToast({ title: "Slika nije sačuvana na nalogu", detail: "Ostaje na ovom uređaju; probaj ponovo kad budeš na internetu.", tone: "info", duration: 5000 });
+  }
+}
+
+document.addEventListener("change", async (event) => {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement) || input.id !== "avatar-file") return;
+  const file = input.files && input.files[0];
+  input.value = "";
+  if (!file) return;
+  if (!/^image\//.test(file.type || "image/")) {
+    showFeedbackToast({ title: "To nije slika", tone: "info" });
+    return;
+  }
+  try {
+    await saveProfileAvatar(await createAvatarDataUrl(file));
+  } catch (error) {
+    showFeedbackToast({ title: "Slika se nije učitala", detail: "Probaj drugu (JPEG ili PNG).", tone: "info", duration: 4000 });
+  }
+});
 
 // ---- Grupe i nedeljna lista ----
 // Zatvorene grupe sa pozivnim kodom. Svako upisuje samo svoj red (pravila
@@ -22263,7 +22366,7 @@ function renderApp() {
             const initial = (name || email).charAt(0).toUpperCase();
             return `
               <button class="app-sidebar-account ${state.activeTab === "goals" && state.goalsView === "nalog" ? "is-active" : ""}" type="button" data-action="open-account" aria-label="Nalog i podešavanja · ${escapeHtml(state.syncStatus)}" title="Nalog · ${escapeHtml(state.syncStatus)}">
-                <span class="app-sidebar-account-avatar" aria-hidden="true">${escapeHtml(initial)}<span class="app-sidebar-account-dot is-${getSyncStatusTone()}"></span></span>
+                <span class="app-sidebar-account-avatar ${profileAvatarUrl ? "has-photo" : ""}" aria-hidden="true">${profileAvatarUrl ? `<img src="${escapeHtml(profileAvatarUrl)}" alt="" />` : escapeHtml(initial)}<span class="app-sidebar-account-dot is-${getSyncStatusTone()}"></span></span>
                 <span class="app-sidebar-account-copy">
                   <span class="app-sidebar-account-name"><span class="app-sidebar-account-name-text">${escapeHtml(name)}</span></span>
                   <span class="app-sidebar-account-email">${escapeHtml(email)}</span>
@@ -22866,6 +22969,11 @@ async function handleDocumentClick(event) {
       state.insightsPeriod = period;
       render();
     }
+    return;
+  }
+
+  if (action === "remove-avatar") {
+    if (window.confirm("Ukloni profilnu sliku?")) saveProfileAvatar("");
     return;
   }
 
@@ -29232,6 +29340,7 @@ onAuthStateChanged(firebaseAuth, async (user) => {
   }
   state.authReady = true;
   pullHealthInbox();
+  loadProfileAvatar();
   syncHealthKit({ days: 7, manual: true });
   // Cold-start preko deep-linka iz Prečice (#import-run / #import-activity).
   consumeImportFromUrl();
