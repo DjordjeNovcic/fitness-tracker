@@ -23876,3 +23876,507 @@ svg.ph {
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--metric, var(--ft-accent)) 35%, transparent);
   font-weight: 700;
 }
+
+/* ============================================================
+   2026-12-23 — Grafikon težine (Napredak → Pregled).
+   ============================================================ */
+.wchart {
+  --wchart-line: #1f8f86;
+  position: relative;
+  margin-bottom: 16px;
+  padding: 18px 18px 14px;
+  border-radius: 24px;
+  background: var(--ft-surface, #fff);
+  border: 1px solid var(--ft-border, rgba(0, 0, 0, 0.08));
+  box-shadow: var(--ft-card-shadow, 0 1px 2px rgba(0, 0, 0, 0.05));
+  -webkit-user-select: none;
+  user-select: none;
+}
+:root[data-theme="dark"] .wchart {
+  --wchart-line: #5fd6c4;
+}
+.wchart-kicker {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ft-text-muted);
+}
+.wchart-value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin-top: 2px;
+}
+.wchart-value strong {
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ft-text);
+}
+.wchart-value span {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ft-text-muted);
+}
+.wchart-sub {
+  min-height: 1.3em;
+  margin-top: 2px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ft-text-muted);
+}
+.wchart-delta.is-good { color: #12795a; }
+.wchart-delta.is-bad { color: #b4462f; }
+:root[data-theme="dark"] .wchart-delta.is-good { color: #6fe0b0; }
+:root[data-theme="dark"] .wchart-delta.is-bad { color: #ff9a85; }
+.wchart.is-scrubbing .wchart-sub { color: var(--ft-text); }
+
+.wchart-plot {
+  position: relative;
+  height: 188px;
+  margin: 14px -4px 0;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.wchart-grid,
+.wchart-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.wchart-svg { overflow: visible; }
+.wchart-tick,
+.wchart-goal {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px solid color-mix(in srgb, var(--ft-text) 9%, transparent);
+}
+.wchart-tick em,
+.wchart-goal em {
+  position: absolute;
+  right: 0;
+  top: -16px;
+  font-style: normal;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  color: var(--ft-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.wchart-goal {
+  border-top: 1.5px dashed color-mix(in srgb, #e0a92e 80%, transparent);
+}
+.wchart-goal em {
+  left: 0;
+  right: auto;
+  color: #8a6512;
+}
+:root[data-theme="dark"] .wchart-goal em { color: #f2c862; }
+.wchart-area { stroke: none; }
+.wchart-raw {
+  fill: none;
+  stroke: color-mix(in srgb, var(--wchart-line) 45%, transparent);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.wchart-trend {
+  fill: none;
+  stroke: var(--wchart-line);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.wchart-dot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--ft-surface, #fff);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--wchart-line) 70%, transparent);
+  pointer-events: none;
+}
+.wchart-dot.is-last {
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: var(--wchart-line);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--wchart-line) 22%, transparent);
+}
+.wchart-cursor {
+  position: absolute;
+  top: -6px;
+  bottom: 0;
+  width: 0;
+  border-left: 1.5px solid color-mix(in srgb, var(--ft-text) 35%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.wchart-cursor i {
+  position: absolute;
+  left: -8px;
+  width: 15px;
+  height: 15px;
+  margin-top: -7.5px;
+  border-radius: 50%;
+  background: var(--wchart-line);
+  border: 3px solid var(--ft-surface, #fff);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+.wchart.is-scrubbing .wchart-cursor { opacity: 1; }
+.wchart.is-scrubbing .wchart-dot.is-last { opacity: 0.35; }
+.wchart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ft-text-muted);
+}
+.wchart-ranges {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin-top: 14px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--ft-surface-sunken, rgba(0, 0, 0, 0.04));
+}
+.wchart-range {
+  min-height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ft-text-muted);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.wchart-range.is-active {
+  background: var(--ft-surface-raised, #fff);
+  color: var(--ft-text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+.wchart-range:disabled { opacity: 0.4; }
+@keyframes wchart-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes wchart-pop { from { opacity: 0; transform: scale(0.4); } }
+:is(.app-main.is-entering, .wchart.is-fresh) .wchart-svg {
+  animation: wchart-reveal 0.8s cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+:is(.app-main.is-entering, .wchart.is-fresh) .wchart-dot {
+  animation: wchart-pop 0.3s ease 0.55s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wchart-svg,
+  .wchart-dot { animation: none !important; }
+}
+.wchart-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.wchart-rate {
+  display: grid;
+  justify-items: end;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--wchart-line) 12%, transparent);
+  color: var(--ft-text);
+  text-align: right;
+}
+.wchart-rate strong {
+  font-size: 1.125rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.wchart-rate span {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ft-text-muted);
+}
+.wchart-trendline {
+  fill: none;
+  stroke: color-mix(in srgb, var(--ft-text) 38%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+}
+
+/* Pre/posle: granica se pomera prstom. */
+.ba {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  max-width: 520px;
+  margin: 4px auto 16px;
+  border-radius: 22px;
+  background: var(--ft-surface-sunken, #ddd);
+  box-shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.45);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ba-img {
+  position: absolute;
+  inset: 0;
+}
+.ba-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.ba-img--after { clip-path: inset(0 0 0 var(--ba)); }
+.ba-tag {
+  position: absolute;
+  bottom: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(8, 20, 24, 0.68);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+.ba-tag--before { left: 12px; }
+.ba-tag--after { right: 12px; }
+.ba-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--ba);
+  width: 3px;
+  margin-left: -1.5px;
+  background: #fff;
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+.ba-handle i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  margin: -20px 0 0 -20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+.ba-handle i::before,
+.ba-handle i::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin-top: -6px;
+  border: 6px solid transparent;
+}
+.ba-handle i::before { left: 4px; border-right-color: #0a4352; }
+.ba-handle i::after { right: 4px; border-left-color: #0a4352; }
+.ba-range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.ba:has(.ba-range:focus-visible) {
+  outline: 3px solid var(--ft-focus-ring, #2b7fff);
+  outline-offset: 3px;
+}
+
+/* Prazan dan: ceo dan kao juče. */
+.copy-day-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  margin: 4px 0 14px;
+  padding: 14px 16px;
+  border: 1.5px dashed color-mix(in srgb, var(--ft-accent) 45%, transparent);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ft-accent) 7%, transparent);
+  color: var(--ft-text);
+  font: inherit;
+  text-align: left;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.copy-day-card:active { transform: scale(0.98); }
+.copy-day-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--ft-accent);
+  color: var(--ft-on-accent, #fff);
+}
+.copy-day-icon svg { width: 20px; height: 20px; }
+.copy-day-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+.copy-day-text strong { font-size: 1rem; font-weight: 800; }
+.copy-day-text span { font-size: 0.8125rem; font-weight: 600; color: var(--ft-text-muted); }
+.copy-day-chevron { width: 18px; height: 18px; color: var(--ft-text-muted); }
+
+/* Dugo držanje obroka: kartica se lagano „utisne“ pa čekira. */
+.meal-card-header {
+  -webkit-touch-callout: none;
+}
+.meal-card-header.is-holding {
+  animation: meal-hold 0.38s ease-out 0.1s both;
+}
+@keyframes meal-hold {
+  0% { transform: scale(1); }
+  100% { transform: scale(0.975); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .meal-card-header.is-holding { animation: none; }
+}
+
+/* ============================================================
+   2026-12-23 — Nalog kao iPhone podešavanja, Ciljevi u stilu Danas.
+   ============================================================ */
+:root[data-theme] .settings-account-section .settings-row.has-icon {
+  grid-template-columns: 34px minmax(0, 1fr);
+  column-gap: 14px;
+}
+:root[data-theme] .settings-account-section .settings-row.has-icon > .settings-row-actions {
+  grid-column: 2;
+}
+.settings-row-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--tone);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 4px 10px -6px var(--tone);
+}
+.settings-row-icon svg {
+  width: 19px;
+  height: 19px;
+}
+@media (min-width: 720px) {
+  :root[data-theme] .settings-account-section .settings-row.has-icon {
+    grid-template-columns: 34px minmax(0, 1fr) auto;
+  }
+  :root[data-theme] .settings-account-section .settings-row.has-icon > .settings-row-actions {
+    grid-column: 3;
+  }
+}
+
+/* Kartica profila: petrol kao Danas. */
+:root[data-theme] .settings-account-section .profile-hero {
+  position: relative;
+  overflow: hidden;
+  margin: -4px -4px 4px;
+  padding: 20px;
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(127, 227, 176, 0.18), transparent 60%),
+    linear-gradient(160deg, #0e5869, #0a4352 55%, #07313c);
+  color: #fff;
+}
+:root[data-theme="dark"] .settings-account-section .profile-hero {
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(127, 227, 176, 0.14), transparent 60%),
+    linear-gradient(160deg, #0d4552, #06222a);
+}
+:root[data-theme] .settings-account-section .profile-hero-name { color: #fff; }
+:root[data-theme] .settings-account-section .profile-hero-email { color: rgba(255, 255, 255, 0.78); }
+:root[data-theme] .settings-account-section .profile-hero-avatar {
+  background: linear-gradient(150deg, #7fe3b0, #3fb5c9);
+  color: #06313c;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.16);
+}
+:root[data-theme] .settings-account-section .profile-hero .pill {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.12);
+  color: #e9fff6;
+}
+
+/* Ciljevi: dnevni cilj u petrol kartici + raspodela makroa. */
+:root[data-theme] .goals-cilj-main .stat-hero.goals-hero {
+  padding: 20px;
+  border-radius: 24px;
+  border: 0;
+  background:
+    radial-gradient(110% 80% at 0% 0%, rgba(255, 179, 107, 0.2), transparent 60%),
+    linear-gradient(160deg, #0e5869, #0a4352 55%, #07313c);
+  color: #fff;
+}
+:root[data-theme="dark"] .goals-cilj-main .stat-hero.goals-hero {
+  background:
+    radial-gradient(110% 80% at 0% 0%, rgba(255, 179, 107, 0.14), transparent 60%),
+    linear-gradient(160deg, #0d4552, #06222a);
+}
+:root[data-theme] .goals-cilj-main .goals-hero .hero-day-label,
+:root[data-theme] .goals-cilj-main .goals-hero .footer-note {
+  color: rgba(255, 255, 255, 0.78);
+}
+:root[data-theme] .goals-cilj-main .goals-hero .stat-hero-value,
+:root[data-theme] .goals-cilj-main .goals-hero .stat-hero-value strong {
+  color: #fff;
+}
+.goals-macro-bar {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: 999px;
+}
+.goals-macro-seg { min-width: 6px; border-radius: 999px; }
+.goals-macro-seg--protein { background: #7fe3b0; }
+.goals-macro-seg--carbs { background: #7cc8ff; }
+.goals-macro-seg--fat { background: #f5cc6e; }
+.goals-macro-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 10px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+}
+.goals-macro-item { display: inline-flex; align-items: center; gap: 6px; }
+.goals-macro-item strong { color: #fff; font-weight: 800; }
+.goals-macro-item i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.goals-macro-item--protein i { background: #7fe3b0; }
+.goals-macro-item--carbs i { background: #7cc8ff; }
+.goals-macro-item--fat i { background: #f5cc6e; }
+/* Iste boje kao tačke uz polja makroa ispod. */
+:root[data-theme] :is(label[for="goal-protein"], label[for="goal-carbs"], label[for="goal-fat"])::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+:root[data-theme] label[for="goal-protein"]::before { background: #3fbf86; }
+:root[data-theme] label[for="goal-carbs"]::before { background: #3b9fe0; }
+:root[data-theme] label[for="goal-fat"]::before { background: #e0aa2e; }

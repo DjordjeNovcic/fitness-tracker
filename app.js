@@ -13008,6 +13008,23 @@ function formatSyncAgo(timestamp) {
   return `osveženo pre ${hours} h`;
 }
 
+// Prazan dan: ceo jelovnik prethodnog dana jednim tapom (pa se samo čekira).
+function renderCopyDayButton(entries, isDayLocked) {
+  if (entries.length || isDayLocked) return "";
+  const previous = getPreviousPlanDay(state.selectedWeekday, state.selectedWeekTrack);
+  const source = getPlanEntriesForDay(previous.weekday, previous.weekTrack);
+  if (!source.length) return "";
+  const kcal = roundValue(getDayTotals(source).kcal, 0);
+  const meals = new Set(source.map((entry) => normalizeMealLabel(entry.mealLabel))).size;
+  const label = isSelectedDayToday() ? "Ceo dan kao juče" : `Ceo dan iz ${weekdayGenitive(previous.weekday)}`;
+  return `
+      <button class="copy-day-card" type="button" data-action="copy-day-from-previous">
+        <span class="copy-day-icon" aria-hidden="true">${renderActionIcon("copy")}</span>
+        <span class="copy-day-text"><strong>${escapeHtml(label)}</strong><span>${meals} ${srPlural(meals, "obrok", "obroka", "obroka")} · ${source.length} ${srPlural(source.length, "stavka", "stavke", "stavki")} · ${kcal} kcal</span></span>
+        ${phIcon("chevron-right", "bold", "copy-day-chevron")}
+      </button>`;
+}
+
 function renderPlanTrainingBurnRow() {
   if (state.selectedWeekTrack !== getCurrentWeekTrack()) {
     return "";
@@ -14278,6 +14295,7 @@ function renderPlanTab(entries) {
           ? `<div class="plan-day-locked-note" role="status"><span aria-hidden="true">🔒</span><span>Dan je zaključan: obroci se ne mogu menjati, samo čekirati kao pojedeni.</span><button class="meal-secondary-action" type="button" data-action="toggle-plan-day-lock">Otključaj</button></div>`
           : ""
       }
+      ${renderCopyDayButton(entries, isDayLocked)}
       ${renderHelpNote("<strong>„Brzi unos“</strong> gore desno primi ceo obrok u jednoj rečenici („200 g piletine, 150 pirinča i 2 jajeta u ručak“), prepozna namirnice iz tvoje baze, a ti potvrdiš. Ili otvori obrok pa <strong>„Dodaj namirnicu“</strong> jednu po jednu. <strong>Tapni namirnicu</strong> u obroku da joj promeniš količinu ili je obrišeš. Kad pojedeš obrok, <strong>tapni krug levo od naziva</strong>: tek tad se računa u preostale kalorije i u dnevnik. <strong>Pripremi za više dana</strong> (u otvorenom obroku) kopira obrok na više dana odjednom, a <strong>Alati za plan</strong> ispod prebacuju ceo dan na drugi. P, UH i M su proteini, ugljeni hidrati i masti. Plan je nedeljni šablon, isti je svake nedelje dok ga ne promeniš.")}
       <div class="stack">
         ${
@@ -18239,12 +18257,24 @@ function renderGoalsTab() {
                 ? paceLabel
                 : "Ručno postavljen cilj · popuni pol i visinu za obračun iz profila";
                 return `
-      <div class="stat-hero">
+      <div class="stat-hero goals-hero">
         <span class="hero-day-label">Dnevni cilj</span>
         <div class="stat-hero-value">
           ${headline ? `<strong>${headline}</strong> kcal` : `<span class="stat-hero-empty">još nije postavljen</span>`}
         </div>
         <div class="footer-note">${note}</div>
+        ${(() => {
+          // Raspodela kalorija po makroima, u bojama prstenova sa Danas.
+          const macros = [
+            ["protein", "Proteini", toNumber(store.goals.protein), 4],
+            ["carbs", "UH", toNumber(store.goals.carbs), 4],
+            ["fat", "Masti", toNumber(store.goals.fat), 9],
+          ];
+          const total = macros.reduce((sum, [, , grams, factor]) => sum + grams * factor, 0);
+          if (!total) return "";
+          return `<div class="goals-macro-bar" aria-hidden="true">${macros.map(([key, , grams, factor]) => `<span class="goals-macro-seg goals-macro-seg--${key}" style="flex:${roundValue(grams * factor, 0)}"></span>`).join("")}</div>
+          <div class="goals-macro-legend">${macros.map(([key, label, grams, factor]) => `<span class="goals-macro-item goals-macro-item--${key}"><i></i>${label} <strong>${roundValue(grams, 0)} g</strong> · ${Math.round(((grams * factor) / total) * 100)}%</span>`).join("")}</div>`;
+        })()}
         <p class="goals-live-preview" data-role="goals-live-preview" aria-live="polite" hidden></p>
       </div>
       ${
@@ -18963,9 +18993,10 @@ function renderNutritionTab() {
 }
 
 // Jedan red podešavanja: naslov + opis levo, radnje desno (na telefonu ispod).
-function renderSettingsRow({ title, text = "", badge = "", actions = "" }) {
+function renderSettingsRow({ title, text = "", badge = "", actions = "", icon = "", iconVariant = "fill", tone = "" }) {
   return `
-        <div class="settings-row">
+        <div class="settings-row ${icon ? "has-icon" : ""}">
+          ${icon ? `<span class="settings-row-icon" style="--tone:${tone || "var(--ft-accent)"}" aria-hidden="true">${phIcon(icon, iconVariant)}</span>` : ""}
           <div class="settings-row-copy">
             <strong class="settings-row-title">${escapeHtml(title)}${badge ? `<span class="settings-row-badge">${escapeHtml(badge)}</span>` : ""}</strong>
             ${text ? `<p class="settings-row-text">${escapeHtml(text)}</p>` : ""}
@@ -19011,6 +19042,9 @@ function renderAccountSection() {
       <div class="settings-list">
         ${renderSettingsRow({
           title: "Nalog",
+          icon: "settings",
+          iconVariant: "fill",
+          tone: "#3478f6",
           text: "Plan, obroci, trening, rutina, merenja, ciljevi i slike su isti na telefonu i računaru.",
           actions: `${NATIVE_APP ? "" : `<button class="ghost-button button-with-icon" type="button" data-action="force-refresh" title="Povuci najnoviju verziju aplikacije">${renderButtonContent("Osveži aplikaciju", "refresh")}</button>`}
             <button class="ghost-button signout-button button-with-icon" type="button" data-action="sign-out">${renderButtonContent("Odjavi se", "signout")}</button>`,
@@ -19019,9 +19053,12 @@ function renderAccountSection() {
           IS_NATIVE_IOS
             ? renderSettingsRow({
                 title: "Apple Zdravlje",
+          icon: "heart",
+          iconVariant: "fill",
+          tone: "#ff375f",
                 text: isHealthKitConnected()
-                  ? "Povezano. Koraci, aktivne kalorije, vežbanje, san, težina i trčanja stižu sami. Težina koju upišeš ovde ide i u Zdravlje."
-                  : "Koraci, aktivne kalorije, vežbanje, san, težina i trčanja iz Zdravlja, bez ručnog unosa.",
+                  ? "Povezano. Koraci, treninzi, vežbanje, san, težina i trčanja stižu sami. Težina koju upišeš ovde ide i u Zdravlje."
+                  : "Koraci, treninzi, vežbanje, san, težina i trčanja iz Zdravlja, bez ručnog unosa.",
                 actions: isHealthKitConnected()
                   ? `<button class="ghost-button button-with-icon" type="button" data-action="sync-health">${renderButtonContent("Osveži", "refresh")}</button>
                      <button class="ghost-button" type="button" data-action="disconnect-health">Odvoji</button>`
@@ -19033,6 +19070,9 @@ function renderAccountSection() {
           NATIVE_APP && nativeBiometry.available
             ? renderSettingsRow({
                 title: "Zaključavanje aplikacije",
+          icon: "lock",
+          iconVariant: "fill",
+          tone: "#5e5ce6",
                 badge: isAppLockEnabled() ? "uključeno" : "",
                 text: `Posle više od minuta van aplikacije traži se ${getBiometryLabel()}. Važi samo na ovom telefonu.`,
                 actions: `<button class="ghost-button" type="button" data-action="toggle-app-lock">${isAppLockEnabled() ? "Isključi" : `Uključi ${escapeHtml(getBiometryLabel())}`}</button>`,
@@ -19041,11 +19081,17 @@ function renderAccountSection() {
         }
         ${renderSettingsRow({
           title: "Obaveštenja",
+          icon: "bell",
+          iconVariant: "fill",
+          tone: "#ff6a2b",
           text: `Satnica obroka i podsetnici (obroci, voda, trening, rezime dana) kao obaveštenja na telefonu.`,
           actions: `<button class="ghost-button button-with-icon" type="button" data-action="set-goals-view" data-view="obavestenja">${renderButtonContent("Otvori obaveštenja", "go")}</button>`,
         })}
         ${renderSettingsRow({
           title: "Deljeni proizvodi",
+          icon: "barcode",
+          iconVariant: "regular",
+          tone: "#2fb35a",
           text: "Skenirani proizvodi (barkod, naziv, vrednosti na 100 g) idu u zajednički spisak i pojavljuju se drugima u pretrazi. Ostale namirnice ostaju samo tvoje.",
           actions: `<label class="settings-toggle">
               <input type="checkbox" class="routine-checkbox" data-action="toggle-shared-foods" ${isSharedFoodsEnabled() ? "checked" : ""} />
@@ -19055,6 +19101,9 @@ function renderAccountSection() {
         })}
         ${renderSettingsRow({
           title: "Rezervna kopija",
+          icon: "save",
+          iconVariant: "bold",
+          tone: "#1f8f86",
           text: "JSON fajl kao dodatna sigurnost. Uvezena sa prijavljenim nalogom, upisuje se i na nalog.",
           actions: `<button class="ghost-button button-with-icon" type="button" data-action="export-data">${renderButtonContent("Izvezi kopiju", "save")}</button>
             <label class="ghost-button button-with-icon" for="import-json">${renderButtonContent("Uvezi kopiju", "open")}</label>
@@ -19067,6 +19116,9 @@ function renderAccountSection() {
       <div class="settings-list settings-list--danger">
         ${renderSettingsRow({
           title: "Isprazni plan obroka",
+          icon: "delete",
+          iconVariant: "bold",
+          tone: "#e5484d",
           text: "Briše sve obroke iz obe nedelje plana. Čekirani (pojedeni) obroci ostaju, namirnice i recepti se ne diraju. Može da se poništi odmah posle brisanja.",
           actions: `<button class="danger-button button-with-icon" type="button" data-action="delete-all-plan-meals" ${store.weeklyPlanEntries.length ? "" : "disabled"}>${renderButtonContent("Obriši sve obroke", "delete")}</button>`,
         })}
@@ -19074,17 +19126,26 @@ function renderAccountSection() {
           isDemoAccount()
             ? renderSettingsRow({
                 title: "Demo nalog",
+          icon: "refresh",
+          iconVariant: "bold",
+          tone: "#e5484d",
                 text: "Vrati ovaj nalog na početni plan, namirnice i trening. Briše sve izmene na demo nalogu (i lokalne slike na ovom uređaju). Tvoji lični nalozi se ne diraju.",
                 actions: `<button class="danger-button button-with-icon" type="button" data-action="reset-demo-data">${renderButtonContent("Vrati demo na početak", "refresh")}</button>`,
               })
             : `${renderSettingsRow({
                 title: "Obriši sve podatke",
+          icon: "delete",
+          iconVariant: "bold",
+          tone: "#e5484d",
                 badge: "Trajno",
                 text: "Briše plan, trening, rutinu, dnevnik, merenja i slike. Namirnice, recepti, profil i ciljevi (kalorije/makroi) ostaju. Ne može da se poništi; pre toga izvezi rezervnu kopiju ako želiš nešto da sačuvaš.",
                 actions: `<button class="danger-button button-with-icon" type="button" data-action="delete-all-data">${renderButtonContent("Obriši sve podatke", "delete")}</button>`,
               })}
         ${renderSettingsRow({
                 title: "Obriši nalog",
+          icon: "delete",
+          iconVariant: "bold",
+          tone: "#e5484d",
                 badge: "Trajno",
                 text: "Trajno briše nalog i sve na njemu: profil, ciljeve, plan, namirnice, recepte, trening, rutinu, merenja i slike, sa servera i sa ovog uređaja. Ne može da se poništi.",
                 actions: `<button class="danger-button button-with-icon" type="button" data-action="open-delete-account">${renderButtonContent("Obriši nalog", "delete")}</button>`,
@@ -19154,6 +19215,247 @@ function buildSmoothLinePath(pts) {
   }
   return d;
 }
+
+// ---- Grafikon težine (Napredak → Pregled) ----
+// Merenja + težina iz Zdravlja (vaga), po danu; merenje u aplikaciji ima
+// prednost. Isprekidana linija je pravac (linearni trend kroz period), pa
+// jedan „težak“ dan ne menja priču. Prst preko grafikona pokazuje merenje.
+const WEIGHT_RANGES = [
+  { id: "1m", label: "1M", days: 30, phrase: "za mesec dana" },
+  { id: "3m", label: "3M", days: 91, phrase: "za 3 meseca" },
+  { id: "6m", label: "6M", days: 182, phrase: "za 6 meseci" },
+  { id: "1g", label: "1G", days: 365, phrase: "za godinu" },
+  { id: "sve", label: "Sve", days: 0, phrase: "" },
+];
+const SHORT_MONTHS = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "avg", "sep", "okt", "nov", "dec"];
+
+function dateValueToTime(dateValue) {
+  return new Date(`${dateValue}T12:00:00`).getTime();
+}
+
+function formatChartDate(dateValue, withYear = false) {
+  const [year, month, day] = String(dateValue).split("-").map(Number);
+  if (!year || !month || !day) return "";
+  return `${day}. ${SHORT_MONTHS[month - 1]}${withYear ? ` ${year}.` : ""}`;
+}
+
+function getWeightChartSeries() {
+  const byDate = new Map();
+  Object.entries(store.activityByDate || {}).forEach(([date, record]) => {
+    const kg = toNumber(record?.weightKg);
+    if (normalizeDateValue(date) && kg >= 25 && kg <= 350) byDate.set(date, kg);
+  });
+  (store.measurements || []).forEach((entry) => {
+    const date = normalizeDateValue(entry?.date);
+    if (date && typeof entry.weightKg === "number" && entry.weightKg > 0) byDate.set(date, entry.weightKg);
+  });
+  const today = getTodayDateValue();
+  const list = [...byDate.entries()]
+    .filter(([date]) => date <= today)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, value]) => ({ date, value, t: dateValueToTime(date) }));
+  return list;
+}
+
+function getWeightRangePoints(all, range) {
+  if (!range.days) return all;
+  const from = dateValueToTime(getTodayDateValue()) - range.days * 86400000;
+  return all.filter((point) => point.t >= from);
+}
+
+function niceWeightStep(span) {
+  return [0.5, 1, 2, 2.5, 5, 10, 20].find((step) => span / step <= 4) || 50;
+}
+
+function renderWeightChartCard() {
+  const all = getWeightChartSeries();
+  if (!all.length) return "";
+  const target = toNumber(store.goals?.targetWeightKg);
+  const latest = all[all.length - 1];
+  const enabled = WEIGHT_RANGES.filter((range) => getWeightRangePoints(all, range).length >= 2);
+  const head = (value, sub) => `
+      <div class="wchart-head">
+        <span class="wchart-kicker">Težina</span>
+        <div class="wchart-value"><strong data-wchart-value data-default="${formatDecimal(value, 1)}">${formatDecimal(value, 1)}</strong><span>kg</span></div>
+        <div class="wchart-sub" data-wchart-sub data-default="${escapeHtml(sub)}">${sub}</div>
+      </div>`;
+  if (!enabled.length) {
+    return `
+    <section class="wchart is-single">
+      ${head(latest.value, `${escapeHtml(formatRelativeDayLabel(latest.date))} · grafikon se crta od drugog merenja`)}
+    </section>`;
+  }
+  const preferred = WEIGHT_RANGES.find((range) => range.id === state.weightRange);
+  const range = preferred && enabled.includes(preferred) ? preferred : enabled.find((r) => r.id === "3m") || enabled[0];
+  const points = getWeightRangePoints(all, range);
+  // Linearni trend (najmanji kvadrati) kroz merenja u periodu.
+  const meanT = points.reduce((sum, point) => sum + point.t, 0) / points.length;
+  const meanV = points.reduce((sum, point) => sum + point.value, 0) / points.length;
+  const varT = points.reduce((sum, point) => sum + (point.t - meanT) ** 2, 0);
+  const slope = varT ? points.reduce((sum, point) => sum + (point.t - meanT) * (point.value - meanV), 0) / varT : 0;
+  const trendAt = (t) => meanV + slope * (t - meanT);
+  const weeklyRate = roundValue(slope * 7 * 86400000, 2);
+  const first = points[0];
+  const last = points[points.length - 1];
+  const delta = roundValue(last.value - first.value, 1);
+  const deltaText = `${delta > 0 ? "+" : delta < 0 ? "−" : "±"}${formatDecimal(Math.abs(delta), 1)} kg ${range.phrase || `od ${formatChartDate(first.date, true)}`}`;
+  const toGoal = target > 0 ? roundValue(last.value - target, 1) : null;
+  const goalText = toGoal == null ? "" : Math.abs(toGoal) < 0.1 ? " · na cilju" : ` · do cilja ${formatDecimal(Math.abs(toGoal), 1)} kg`;
+  const trendDir = target > 0 && last.value > target ? -1 : target > 0 && last.value < target ? 1 : -1;
+  const deltaTone = delta === 0 ? "flat" : Math.sign(delta) === trendDir ? "good" : "bad";
+
+  const todayT = dateValueToTime(getTodayDateValue());
+  const tMin = range.days ? todayT - range.days * 86400000 : first.t;
+  const tMax = Math.max(todayT, last.t);
+  const values = [...points.map((point) => point.value), trendAt(first.t), trendAt(last.t)];
+  let yMin = Math.min(...values);
+  let yMax = Math.max(...values);
+  const spanRaw = Math.max(0.6, yMax - yMin);
+  const showGoalLine = target > 0 && target >= yMin - spanRaw * 0.8 && target <= yMax + spanRaw * 0.8;
+  if (showGoalLine) {
+    yMin = Math.min(yMin, target);
+    yMax = Math.max(yMax, target);
+  }
+  const pad = Math.max(0.3, (yMax - yMin) * 0.14);
+  yMin -= pad;
+  yMax += pad;
+  const X = (t) => roundValue(3 + 94 * ((t - tMin) / Math.max(1, tMax - tMin)), 2);
+  const Y = (v) => roundValue(8 + 84 * (1 - (v - yMin) / (yMax - yMin)), 2);
+  const raw = points.map((point) => ({ x: X(point.t), y: Y(point.value) }));
+  const linePath = buildSmoothLinePath(raw);
+  const areaPath = `${linePath} L ${raw[raw.length - 1].x},100 L ${raw[0].x},100 Z`;
+  const trendPath = points.length >= 3 ? `M ${X(first.t)},${Y(trendAt(first.t))} L ${X(last.t)},${Y(trendAt(last.t))}` : "";
+  const step = niceWeightStep(yMax - yMin);
+  const ticks = [];
+  for (let v = Math.ceil(yMin / step) * step; v <= yMax; v += step) ticks.push(roundValue(v, 1));
+  const midT = tMin + (tMax - tMin) / 2;
+  const midDate = new Date(midT);
+  const midValue = `${midDate.getFullYear()}-${String(midDate.getMonth() + 1).padStart(2, "0")}-${String(midDate.getDate()).padStart(2, "0")}`;
+  const firstDate = new Date(tMin);
+  const firstValue = `${firstDate.getFullYear()}-${String(firstDate.getMonth() + 1).padStart(2, "0")}-${String(firstDate.getDate()).padStart(2, "0")}`;
+  const scrubData = points.map((point, index) => ({
+    x: raw[index].x,
+    y: raw[index].y,
+    v: formatDecimal(point.value, 1),
+    d: formatChartDate(point.date, point.date.slice(0, 4) !== getTodayDateValue().slice(0, 4)) + (index ? ` · ${point.value - points[index - 1].value > 0 ? "+" : point.value < points[index - 1].value ? "−" : "±"}${formatDecimal(Math.abs(roundValue(point.value - points[index - 1].value, 1)), 1)} kg od prethodnog` : " · prvo u periodu"),
+  }));
+  const fresh = state.weightRangeFresh;
+  state.weightRangeFresh = false;
+  return `
+    <section class="wchart ${fresh ? "is-fresh" : ""}" aria-label="Grafikon težine">
+      <div class="wchart-top">
+        ${head(last.value, `<span class="wchart-delta is-${deltaTone}">${escapeHtml(deltaText)}</span>${escapeHtml(goalText)}`)}
+        ${points.length >= 3 && Math.abs(weeklyRate) >= 0.05 ? `<div class="wchart-rate"><strong>${weeklyRate > 0 ? "+" : "−"}${formatDecimal(Math.abs(weeklyRate), 2)}</strong><span>kg nedeljno</span></div>` : ""}
+      </div>
+      <div class="wchart-plot" data-wpoints="${escapeHtml(JSON.stringify(scrubData))}" role="img" aria-label="Težina ${escapeHtml(deltaText)}, poslednje ${formatDecimal(last.value, 1)} kg">
+        <div class="wchart-grid" aria-hidden="true">
+          ${ticks.map((tick) => `<span class="wchart-tick" style="top:${Y(tick)}%"><em>${formatDecimal(tick, step < 1 ? 1 : 0)}</em></span>`).join("")}
+          ${showGoalLine ? `<span class="wchart-goal" style="top:${Y(target)}%"><em>cilj ${formatDecimal(target, 1)}</em></span>` : ""}
+        </div>
+        <svg class="wchart-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="wchart-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="var(--wchart-line)" stop-opacity="0.32" />
+              <stop offset="1" stop-color="var(--wchart-line)" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <path class="wchart-area" d="${areaPath}" fill="url(#wchart-fill)" />
+          ${trendPath ? `<path class="wchart-trendline" d="${trendPath}" vector-effect="non-scaling-stroke" />` : ""}
+          <path class="wchart-trend" d="${linePath}" vector-effect="non-scaling-stroke" />
+        </svg>
+        ${points.length <= 45 ? raw.map((point, index) => `<i class="wchart-dot ${index === raw.length - 1 ? "is-last" : ""}" style="left:${point.x}%;top:${point.y}%"></i>`).join("") : `<i class="wchart-dot is-last" style="left:${raw[raw.length - 1].x}%;top:${raw[raw.length - 1].y}%"></i>`}
+        <div class="wchart-cursor" aria-hidden="true"><i></i></div>
+      </div>
+      <div class="wchart-axis" aria-hidden="true">
+        <span>${formatChartDate(firstValue)}</span><span>${formatChartDate(midValue)}</span><span>danas</span>
+      </div>
+      <div class="wchart-ranges" role="group" aria-label="Period">
+        ${WEIGHT_RANGES.map((option) => `<button type="button" class="wchart-range ${option === range ? "is-active" : ""}" data-action="set-weight-range" data-range="${option.id}" ${enabled.includes(option) ? "" : "disabled"} aria-pressed="${option === range}">${option.label}</button>`).join("")}
+      </div>
+    </section>`;
+}
+
+let weightScrubIndex = -1;
+let mealHoldSuppressUntil = 0;
+function scrubWeightChart(plot, clientX) {
+  if (!plot._wpoints) {
+    try {
+      plot._wpoints = JSON.parse(plot.dataset.wpoints || "[]");
+    } catch (error) {
+      plot._wpoints = [];
+    }
+  }
+  const points = plot._wpoints;
+  if (!points.length) return;
+  const rect = plot.getBoundingClientRect();
+  const xPct = ((clientX - rect.left) / Math.max(1, rect.width)) * 100;
+  let best = 0;
+  points.forEach((point, index) => {
+    if (Math.abs(point.x - xPct) < Math.abs(points[best].x - xPct)) best = index;
+  });
+  const card = plot.closest(".wchart");
+  const point = points[best];
+  const cursor = plot.querySelector(".wchart-cursor");
+  cursor.style.left = `${point.x}%`;
+  cursor.firstElementChild.style.top = `${point.y}%`;
+  card.classList.add("is-scrubbing");
+  card.querySelector("[data-wchart-value]").textContent = point.v;
+  card.querySelector("[data-wchart-sub]").textContent = point.d;
+  if (best !== weightScrubIndex) {
+    if (weightScrubIndex !== -1) nativeHaptic("selection");
+    weightScrubIndex = best;
+  }
+}
+
+function endWeightScrub(plot) {
+  const card = plot?.closest(".wchart");
+  if (!card) return;
+  weightScrubIndex = -1;
+  card.classList.remove("is-scrubbing");
+  const value = card.querySelector("[data-wchart-value]");
+  const sub = card.querySelector("[data-wchart-sub]");
+  value.textContent = value.dataset.default;
+  sub.innerHTML = "";
+  sub.insertAdjacentHTML("afterbegin", card._defaultSub || sub.dataset.default);
+}
+
+let weightScrubPlot = null;
+document.addEventListener("pointerdown", (event) => {
+  const plot = event.target instanceof Element ? event.target.closest(".wchart-plot") : null;
+  if (!plot) return;
+  const card = plot.closest(".wchart");
+  if (!card._defaultSub) card._defaultSub = card.querySelector("[data-wchart-sub]").innerHTML;
+  weightScrubPlot = plot;
+  scrubWeightChart(plot, event.clientX);
+});
+document.addEventListener("pointermove", (event) => {
+  if (weightScrubPlot) {
+    scrubWeightChart(weightScrubPlot, event.clientX);
+    return;
+  }
+  if (event.pointerType !== "mouse") return;
+  const plot = event.target instanceof Element ? event.target.closest(".wchart-plot") : null;
+  if (!plot) return;
+  const card = plot.closest(".wchart");
+  if (!card._defaultSub) card._defaultSub = card.querySelector("[data-wchart-sub]").innerHTML;
+  scrubWeightChart(plot, event.clientX);
+});
+["pointerup", "pointercancel"].forEach((type) =>
+  document.addEventListener(type, () => {
+    if (!weightScrubPlot) return;
+    endWeightScrub(weightScrubPlot);
+    weightScrubPlot = null;
+  })
+);
+document.addEventListener(
+  "pointerout",
+  (event) => {
+    if (weightScrubPlot || event.pointerType !== "mouse") return;
+    const plot = event.target instanceof Element ? event.target.closest(".wchart-plot") : null;
+    if (plot && !(event.relatedTarget instanceof Node && plot.contains(event.relatedTarget))) endWeightScrub(plot);
+  },
+  true
+);
 
 function renderTrendCard(field) {
   const series = getMeasurementSeries(field.id);
@@ -20045,6 +20347,32 @@ function renderWeeklyReportSection() {
 
 // Photo blobs are read back from IndexedDB after first paint; until previewUrl is
 // stitched in, render a neutral placeholder instead of a broken-image icon.
+// Pre/posle: obe slike jedna preko druge, prst pomera granicu. Starija je
+// uvek „pre“. Prevlačenje radi preko nevidljivog klizača (i tastaturom).
+function renderBeforeAfter(photoA, photoB) {
+  if (!photoA?.previewUrl || !photoB?.previewUrl) return "";
+  const [before, after] = new Date(photoA.date) <= new Date(photoB.date) ? [photoA, photoB] : [photoB, photoA];
+  const label = (photo) => {
+    const weight = getMeasurementWeightForDate(photo.date);
+    return `${new Date(photo.date).toLocaleDateString("sr-RS", { day: "numeric", month: "short" })}${weight !== null ? ` · ${formatDecimal(weight, 1)} kg` : ""}`;
+  };
+  return `
+    <div class="ba" style="--ba:50%">
+      <div class="ba-img">${renderProgressPhotoImg(before, `Pre, ${before.date}`)}</div>
+      <div class="ba-img ba-img--after">${renderProgressPhotoImg(after, `Posle, ${after.date}`)}</div>
+      <span class="ba-tag ba-tag--before">Pre · ${escapeHtml(label(before))}</span>
+      <span class="ba-tag ba-tag--after">Posle · ${escapeHtml(label(after))}</span>
+      <span class="ba-handle" aria-hidden="true"><i></i></span>
+      <input class="ba-range" type="range" min="0" max="100" value="50" step="0.5" aria-label="Pre i posle: pomeri granicu" />
+    </div>`;
+}
+
+document.addEventListener("input", (event) => {
+  const range = event.target instanceof HTMLInputElement && event.target.classList.contains("ba-range") ? event.target : null;
+  if (!range) return;
+  range.parentElement.style.setProperty("--ba", `${range.value}%`);
+});
+
 function renderProgressPhotoImg(photo, alt) {
   if (!photo || !photo.previewUrl) {
     const waiting = photo && cloudPhotoMisses.has(`${photo.id}|1`);
@@ -20880,6 +21208,7 @@ function renderProgressTab() {
         : `
     <div class="progress-overview-grid">
       <div class="progress-overview-col">
+        ${renderWeightChartCard()}
         ${renderInsightsSection()}
         ${renderProgressSummary(summary)}
       </div>
@@ -21101,6 +21430,7 @@ function renderProgressTab() {
               ${
                 taggedPhotos.length >= 2 && compare.leftPhoto && compare.rightPhoto && compare.leftPhoto.id !== compare.rightPhoto.id
                   ? `
+                    ${renderBeforeAfter(compare.leftPhoto, compare.rightPhoto)}
                     <div class="compare-grid">
                       ${[compare.leftPhoto, compare.rightPhoto]
                         .map((photo, index) => {
@@ -22250,6 +22580,13 @@ async function handleDocumentClick(event) {
       state.insightsPeriod = period;
       render();
     }
+    return;
+  }
+
+  if (action === "set-weight-range") {
+    state.weightRange = actionTarget.dataset.range;
+    state.weightRangeFresh = true;
+    render();
     return;
   }
 
@@ -26102,6 +26439,28 @@ async function handleDocumentClick(event) {
     return;
   }
 
+  if (action === "copy-day-from-previous") {
+    const previous = getPreviousPlanDay(state.selectedWeekday, state.selectedWeekTrack);
+    const source = getPlanEntriesForDay(previous.weekday, previous.weekTrack);
+    if (!source.length || getPlanEntriesForDay(state.selectedWeekday, state.selectedWeekTrack).length || isPlanDayLocked()) {
+      return;
+    }
+    const copiedIds = [];
+    source.forEach((entry) => {
+      const id = uid("plan");
+      copiedIds.push(id);
+      store.weeklyPlanEntries.push({ ...entry, id, weekday: state.selectedWeekday, weekTrack: state.selectedWeekTrack, done: false });
+    });
+    persist();
+    nativeHaptic("success");
+    queuePendingUndo(`Kopiran ceo dan: ${copiedIds.length} ${srPlural(copiedIds.length, "stavka", "stavke", "stavki")}.`, () => {
+      store.weeklyPlanEntries = store.weeklyPlanEntries.filter((entry) => !copiedIds.includes(entry.id));
+      persist();
+    });
+    render();
+    return;
+  }
+
   if (action === "copy-meal-from-previous-day") {
     const mealLabel = normalizeMealLabel(String(actionTarget.dataset.mealLabel || ""));
     const previous = getPreviousPlanDay(state.selectedWeekday, state.selectedWeekTrack);
@@ -28103,11 +28462,28 @@ window.addEventListener("resize", () => window.requestAnimationFrame(syncFloatin
   const SWIPE_COMMIT = 72;
   const SWIPE_MAX = 96;
   let swipe = null;
+  const stopMealHold = (current) => {
+    if (!current) return;
+    window.clearTimeout(current.holdTimer);
+    current.header.classList.remove("is-holding");
+  };
+  // Klik koji iOS pošalje posle dugog držanja ne sme da otvori/zatvori obrok.
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (Date.now() < mealHoldSuppressUntil && event.target instanceof Element && event.target.closest(".meal-card-header")) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    true
+  );
   const clear = (animate) => {
     if (!swipe) {
       return;
     }
     const { card, header } = swipe;
+    stopMealHold(swipe);
     card.classList.remove("is-swiping");
     header.style.transform = "";
     card.style.setProperty("--swipe-x", "0px");
@@ -28135,6 +28511,16 @@ window.addEventListener("resize", () => window.requestAnimationFrame(syncFloatin
       }
       const touch = event.touches[0];
       swipe = { card, header, checkbox, startX: touch.clientX, startY: touch.clientY, engaged: false, cancelled: false, dx: 0 };
+      // Dugo držanje (~0,5 s) = pojedeno / vrati, bez otvaranja obroka.
+      header.classList.add("is-holding");
+      swipe.holdTimer = window.setTimeout(() => {
+        if (!swipe || swipe.engaged || swipe.cancelled) return;
+        swipe.cancelled = true;
+        header.classList.remove("is-holding");
+        nativeHaptic(checkbox.checked ? "light" : "success");
+        checkbox.click();
+        mealHoldSuppressUntil = Date.now() + 700;
+      }, 480);
       const reveal = card.querySelector(".meal-swipe-reveal");
       if (reveal) {
         reveal.style.height = `${header.offsetHeight}px`;
@@ -28152,6 +28538,7 @@ window.addEventListener("resize", () => window.requestAnimationFrame(syncFloatin
       const touch = event.touches[0];
       const dx = touch.clientX - swipe.startX;
       const dy = touch.clientY - swipe.startY;
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) stopMealHold(swipe);
       if (!swipe.engaged) {
         if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
           swipe.cancelled = true;
@@ -28177,6 +28564,7 @@ window.addEventListener("resize", () => window.requestAnimationFrame(syncFloatin
     if (!swipe) {
       return;
     }
+    stopMealHold(swipe);
     const commit = swipe.engaged && swipe.dx >= SWIPE_COMMIT;
     const { checkbox, card } = swipe;
     card.classList.remove("is-swipe-ready");
@@ -28664,3 +29052,54 @@ window.setInterval(() => {
     syncHealthKit();
   }
 }, 5 * 60 * 1000);
+
+// Prevlačenje levo/desno na Danas i Treningu menja dan (kao tap na dan u
+// traci). Ne smeta prevlačenju obroka („pojedeno“), poljima, grafikonima i
+// trakama koje se same skroluju vodoravno.
+(() => {
+  let start = null;
+  const skip = (target) => {
+    if (!(target instanceof Element)) return true;
+    if (!target.closest(".app-main")) return true;
+    if (target.closest(".meal-card-header, input, textarea, select, [contenteditable], .wchart-plot, .ba, [role='dialog'], .sheet, .tab-bar")) return true;
+    for (let node = target; node && node !== document.body; node = node.parentElement) {
+      if (node.scrollWidth > node.clientWidth + 2) {
+        const overflow = getComputedStyle(node).overflowX;
+        if (overflow === "auto" || overflow === "scroll") return true;
+      }
+    }
+    return false;
+  };
+  document.addEventListener(
+    "touchstart",
+    (event) => {
+      start = null;
+      if (event.touches.length !== 1 || !["plan", "training"].includes(state.activeTab)) return;
+      const touch = event.touches[0];
+      if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24 || skip(event.target)) return;
+      start = { x: touch.clientX, y: touch.clientY, at: Date.now() };
+    },
+    { passive: true }
+  );
+  document.addEventListener(
+    "touchend",
+    (event) => {
+      if (!start) return;
+      const touch = event.changedTouches[0];
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      const quick = Date.now() - start.at < 600;
+      start = null;
+      if (!quick || Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.5) return;
+      const index = WEEKDAYS.indexOf(state.selectedWeekday);
+      const target = WEEKDAYS[index + (dx < 0 ? 1 : -1)];
+      if (!target) return;
+      const button = document.querySelector(`.app-main [data-action="select-weekday"][data-weekday="${target}"]`);
+      if (!button) return;
+      nativeHaptic("selection");
+      button.click();
+    },
+    { passive: true }
+  );
+  document.addEventListener("touchcancel", () => (start = null), { passive: true });
+})();
