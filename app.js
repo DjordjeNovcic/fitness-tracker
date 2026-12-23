@@ -13001,12 +13001,18 @@ function renderPlanSleepTile(date = getTodayDateValue()) {
   const draftEnergy = Math.round(toNumber(state.sleepDraftEnergy ?? energy));
   const value = hours > 0 ? `${formatDecimal(hours, 1)}<span class="today-tile-unit"> h</span>` : "—";
   const sub = energy ? `energija ${energy}/5 · ${ENERGY_LABELS[energy]}` : hours > 0 ? "energija nije upisana" : "sati sna i energija 1–5";
+  // Kao voda i koraci: traka prema cilju (8 h), a energija ispod.
+  const sleepGoal = toNumber(store.goals?.sleepHours) || 8;
   return renderTodayTile({
     key: "sleep",
     icon: "sleep",
     label: "San",
     value,
-    meta: `<span class="today-tile-sub">${sub}</span>`,
+    done: hours >= sleepGoal,
+    meta:
+      hours > 0
+        ? `${renderTodayTileBar(Math.min(100, Math.round((hours / sleepGoal) * 100)), `od ${formatDecimal(sleepGoal, 0)} h`)}<span class="today-tile-sub today-tile-sub--below">${energy ? `energija ${energy}/5 · ${ENERGY_LABELS[energy]}` : "energija nije upisana"}</span>`
+        : `<span class="today-tile-sub">${sub}</span>`,
     editor: open
       ? `<div class="plan-sleep-edit today-editor">
           <label class="plan-sleep-hours">
@@ -13024,7 +13030,7 @@ function renderPlanSleepTile(date = getTodayDateValue()) {
           <button class="solid-button" type="button" data-action="save-sleep">Sačuvaj</button>
         </div>`
       : "",
-    action: `<button class="today-btn ${open ? "is-active" : ""}" type="button" data-action="toggle-sleep-edit" aria-label="${open ? "Zatvori unos sna" : "Unesi san i energiju"}">${open ? "Zatvori" : "Unesi"}</button>`,
+    action: `<button class="today-btn ${open ? "is-active" : ""}" type="button" data-action="toggle-sleep-edit" aria-label="${open ? "Zatvori unos sna" : hours > 0 ? "Izmeni san i energiju" : "Unesi san i energiju"}">${open ? "Zatvori" : hours > 0 ? "Izmeni" : "Unesi"}</button>`,
   });
 }
 
@@ -14399,7 +14405,7 @@ function renderPlanTab(entries) {
                                   <strong>${isMealPartial ? `<span class="meal-kcal-eaten">${eatenMealKcal}</span> / ` : ""}${roundValue(mealTotals.kcal, 0)}<span class="meal-head-unit"> kcal</span></strong>
                                   ${
                                     calorieGoal > 0
-                                      ? `<span class="meal-share" aria-hidden="true"><span style="width:${Math.min(100, Math.max(3, Math.round((mealTotals.kcal / calorieGoal) * 100)))}%"></span></span>`
+                                      ? `<span class="meal-share-pct" title="Udeo u dnevnom cilju">${Math.round((mealTotals.kcal / calorieGoal) * 100)} % dana</span>`
                                       : ""
                                   }
                                 </div>
@@ -14418,7 +14424,7 @@ function renderPlanTab(entries) {
                         </div>
                         ${
                           mealEntries.length && !isMealCollapsed
-                            ? `<div class="meal-head-macros" aria-label="Makroi obroka">P ${roundValue(mealTotals.protein, 0)} · UH ${roundValue(mealTotals.carbs, 0)} · M ${roundValue(mealTotals.fat, 0)} g${calorieGoal > 0 ? ` <span class="meal-head-share">· ${Math.round((mealTotals.kcal / calorieGoal) * 100)} % dana</span>` : ""}</div>`
+                            ? `<div class="meal-head-macros" aria-label="Makroi obroka"><span class="mm"><span class="mdot mdot--p" aria-hidden="true"></span>Proteini <b>${roundValue(mealTotals.protein, 0)} g</b></span><span class="mm"><span class="mdot mdot--c" aria-hidden="true"></span>UH <b>${roundValue(mealTotals.carbs, 0)} g</b></span><span class="mm"><span class="mdot mdot--f" aria-hidden="true"></span>Masti <b>${roundValue(mealTotals.fat, 0)} g</b></span></div>`
                             : ""
                         }
                       </div>

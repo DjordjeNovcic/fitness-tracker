@@ -25098,3 +25098,75 @@ body::after {
 .mdot--f { background: var(--macro-fat, #a8741a); }
 :root[data-theme] .food-row-info { transition: background-color 0.18s ease; border-radius: 14px; }
 :root[data-theme] .food-row-info:active { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+/* ============================================================
+   2026-12-23 — Danas: obroci i pločice.
+   ============================================================ */
+/* Tačke makroa svuda iste (Hrana, obroci). */
+.mdot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 5px 1px 0;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+/* Obrok: umesto trakice od 50 px, udeo u danu rečima. */
+.meal-share-pct {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme] .plan-meals-section .meal-head-macros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+:root[data-theme] .plan-meals-section .meal-head-macros .mdot { margin-right: 5px; }
+:root[data-theme] .plan-meals-section .meal-head-macros > .mdot:not(:first-child) { margin-left: 0; }
+/* „Zaključaj dan“: tiha radnja desno ispod obroka, ne usamljeno dugme. */
+:root[data-theme] .plan-meals-section .plan-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+:root[data-theme] .plan-meals-section .plan-lock-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+:root[data-theme] .plan-meals-section .plan-lock-button svg { width: 15px; height: 15px; }
+:root[data-theme] .plan-meals-section .plan-lock-button:active { transform: scale(0.96); }
+/* Pločice: san ima traku kao voda i koraci; energija ispod nje. */
+.today-tile-sub--below { display: block; width: 100%; margin-top: 4px; }
+:root[data-theme] .today-tile--sleep .today-tile-meta { flex-wrap: wrap; }
+/* Pločica sa ispunjenim ciljem: kvačica uz naziv. */
+:root[data-theme] .today-tile.is-done .today-tile-label::after {
+  content: "✓";
+  margin-left: 6px;
+  font-weight: 800;
+  color: var(--metric-ink, var(--status-success-text, #1f8f55));
+}
+:root[data-theme] .today-tile { transition: transform 0.15s ease, box-shadow 0.2s ease; }
+:root[data-theme] .today-tile:has(.today-btn:active) { transform: scale(0.985); }
+:root[data-theme] .plan-meals-section .meal-head-macros { justify-content: flex-start; gap: 4px 14px; }
+:root[data-theme] .plan-meals-section .meal-head-macros .mm { display: inline-flex; align-items: center; white-space: nowrap; }
+:root[data-theme] .plan-meals-section .meal-head-macros b { margin-left: 4px; font-weight: 700; color: var(--ink); }
