@@ -25022,3 +25022,79 @@ body::after {
   --body-map-mid: color-mix(in oklab, var(--accent) 74%, var(--surface-strong));
 }
 .tmap-legend .body-map-swatch { width: 12px; height: 12px; border-radius: 4px; }
+
+/* ============================================================
+   2026-12-23 — Ostali ekrani po uzoru na mapu tela: veće mete za
+   dodir, ceo red kao dugme, sporedne radnje ispod liste.
+   ============================================================ */
+/* Podmeniji (Pregled/Merenja…, Cilj/Nedeljno/Nalog/Obaveštenja,
+   Namirnice/Recepti): 40 px, širina po tekstu pa se „Obaveštenja“ ne seče. */
+@media (max-width: 720px) {
+  :root[data-theme] .app-main .seg-nav {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  :root[data-theme] .app-main .seg-nav::-webkit-scrollbar { display: none; }
+  :root[data-theme] .app-main .seg-nav .seg-nav-btn,
+  :root[data-theme] .app-main > .seg-nav:not(.group-seg-nav) .seg-nav-btn {
+    flex: 1 0 auto;
+    min-height: 40px;
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+}
+:root[data-theme] .app-main .seg-nav .seg-nav-btn { transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease; }
+:root[data-theme] .app-main .seg-nav .seg-nav-btn:active { transform: scale(0.96); }
+
+/* Rutina: ceo red čekira (kao kružić), dani u nedelji veći. */
+:root[data-theme] .routine-card .routine-content {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+:root[data-theme] .routine-card { transition: background-color 0.18s ease, transform 0.15s ease; border-radius: 16px; }
+:root[data-theme] .routine-card:has(.routine-content:active) {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  transform: scale(0.99);
+}
+:root[data-theme] .routine-check { padding: 4px; margin: -4px; }
+:root[data-theme] .habit-week { gap: 4px; margin-top: 8px; flex-wrap: nowrap; align-items: center; }
+:root[data-theme] .habit-week-day {
+  flex: none;
+  width: 25px;
+  height: 25px;
+  font-size: 0.75rem;
+}
+:root[data-theme] .habit-week-day.is-selected:not(.is-done) {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--ink);
+}
+.routine-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ft-card-line, var(--line));
+}
+:root[data-theme] .routine-task-actions .ghost-button {
+  min-height: 40px;
+  padding-inline: 14px;
+  font-size: 0.875rem;
+}
+
+/* Hrana: umesto sitne trake od 40 px, makroi sa tačkom svoje boje. */
+.food-row-nutri .mdot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 1px 0;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+.food-row-nutri .mdot:not(:first-child) { margin-left: 6px; }
+.mdot--p { background: var(--macro-protein, #206448); }
+.mdot--c { background: var(--macro-carbs, #2b6d9e); }
+.mdot--f { background: var(--macro-fat, #a8741a); }
+:root[data-theme] .food-row-info { transition: background-color 0.18s ease; border-radius: 14px; }
+:root[data-theme] .food-row-info:active { background: color-mix(in srgb, var(--accent) 8%, transparent); }

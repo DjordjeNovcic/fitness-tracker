@@ -14816,9 +14816,9 @@ function renderFoodsTab() {
                 <button class="food-row-info" type="button" data-action="edit-food" data-food-id="${food.id}" aria-label="${escapeHtml(food.name)}${isFavoriteFood ? ", omiljena" : ""}, detalji i izmena">
                   <span class="food-row-line">
                     <span class="food-row-name">${isFavoriteFood ? `<span class="food-row-fav" aria-hidden="true">${renderStarIcon(true)}</span>` : ""}${escapeHtml(food.name)}</span>
-                    ${renderMacroSplitBar(proteinValue, carbsValue, fatValue)}<span class="food-row-kcal">${roundValue(food.kcal, 0)}<span class="num-unit"> kcal</span></span>
+<span class="food-row-kcal">${roundValue(food.kcal, 0)}<span class="num-unit"> kcal</span></span>
                   </span>
-                  <span class="food-row-nutri">${getFoodNutritionBasisLabel(food) === "100 g" ? "" : `${getFoodNutritionBasisLabel(food)} · `}P ${formatDecimal(proteinValue, 1)} g · UH ${formatDecimal(carbsValue, 1)} g · M ${formatDecimal(fatValue, 1)} g</span>
+                  <span class="food-row-nutri">${getFoodNutritionBasisLabel(food) === "100 g" ? "" : `${getFoodNutritionBasisLabel(food)} · `}<span class="mdot mdot--p" aria-hidden="true"></span>P ${formatDecimal(proteinValue, 1)} g <span class="mdot mdot--c" aria-hidden="true"></span>UH ${formatDecimal(carbsValue, 1)} g <span class="mdot mdot--f" aria-hidden="true"></span>M ${formatDecimal(fatValue, 1)} g</span>
                 </button>
                 <button
                   class="food-row-menu ${menuOpen ? "is-active" : ""}"
@@ -17731,18 +17731,7 @@ function renderRoutineTab() {
           <p>Sitne obaveze za izabrani dan.</p>
         </div>
       </div>
-      ${(() => {
-        // Prazan red sa marginom od 14px pravio je rupu ispod naslova.
-        const taskActions = [
-          previousWeekday && previousDayTaskCount
-            ? `<button class="ghost-button" data-action="copy-previous-day-tasks">Kopiraj iz ${weekdayGenitive(previousWeekday)}</button>`
-            : "",
-          summary.tasks.some((task) => task.done) ? '<button class="ghost-button" data-action="clear-completed-tasks">Obriši završene</button>' : "",
-        ].filter(Boolean);
-        return taskActions.length
-          ? `<div class="entry-actions" style="justify-content:flex-start; gap:8px; flex-wrap:wrap; margin-bottom:14px;">${taskActions.join("")}</div>`
-          : "";
-      })()}
+      <!-- Sporedne radnje (kopiranje, brisanje završenih) su ispod liste. -->
       <details class="form-collapse" ${editingTask ? "open" : ""}>
         <summary>
           <span class="form-collapse-title">${editingTask ? "Izmena zadatka" : "Dodaj zadatak"}</span>
@@ -17800,6 +17789,15 @@ function renderRoutineTab() {
             : `<div class="empty">Još nema zadataka za ${weekdayAccusative(state.selectedWeekday)} (${getWeekTrackLabel(state.selectedWeekTrack).toLowerCase()}). Dodaj prvi pa čekiraj kad završiš.</div>`
         }
       </div>
+      ${(() => {
+        const taskActions = [
+          previousWeekday && previousDayTaskCount
+            ? `<button class="ghost-button" data-action="copy-previous-day-tasks">Kopiraj iz ${weekdayGenitive(previousWeekday)}</button>`
+            : "",
+          summary.tasks.some((task) => task.done) ? '<button class="ghost-button" data-action="clear-completed-tasks">Obriši završene</button>' : "",
+        ].filter(Boolean);
+        return taskActions.length ? `<div class="routine-task-actions">${taskActions.join("")}</div>` : "";
+      })()}
     </section>
 
   `;
@@ -20200,7 +20198,7 @@ function renderTrendCard(field) {
       </svg>
       <div class="chart-scrub" aria-hidden="true"><span class="chart-scrub-line"></span><span class="chart-scrub-dot"></span><span class="chart-scrub-bubble"></span></div>
       </div>
-      <div class="chart-dates" aria-hidden="true"><span>${first.label}</span><span>${latest.label}</span></div>
+      <div class="chart-dates" aria-hidden="true"><span>${first.date ? formatChartDate(first.date) : first.label}</span><span>${latest.date ? formatChartDate(latest.date) : latest.label}</span></div>
       <div class="meta-row">
         ${renderMeasurementDelta(delta, field.unit)}
         ${trackPill}
@@ -29762,3 +29760,15 @@ window.setInterval(() => {
   );
   document.addEventListener("touchcancel", () => (start = null), { passive: true });
 })();
+
+
+// Rutina: tap na ceo red navike/zadatka (ime, opis, dani) čekira, kao i
+// kružić levo. Meni „…“ i linkovi rade svoje.
+document.addEventListener("click", (event) => {
+  const content = event.target instanceof Element ? event.target.closest(".routine-card .routine-content") : null;
+  if (!content || event.target.closest("a, button, input, label, summary")) return;
+  const checkbox = content.closest(".routine-row")?.querySelector(".routine-checkbox");
+  if (!checkbox) return;
+  event.preventDefault();
+  checkbox.click();
+});
