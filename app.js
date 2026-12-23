@@ -14,6 +14,7 @@ import {
   signOut,
 } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-auth.js";
 import { collection, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, query, runTransaction, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js";
+import { PHOSPHOR } from "./icons.js";
 
 const STORAGE_KEY = "fitness-tracker-state-v1";
 // Local copies are kept PER ACCOUNT (`${STORAGE_KEY}:${uid}`) so one person's
@@ -319,25 +320,20 @@ const TAB_META = {
   settings: { eyebrow: "Sigurnost", description: "Nalog, sinhronizacija i rezervna kopija podataka." },
 };
 
-// Lucide-style line icons (ISC) so navigation renders identically across devices
-// instead of relying on platform emoji fonts.
-const TAB_ICON_PATHS = {
-  plan: '<path d="M3 2v7c0 1.1.9 2 2 2h2a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
-  recipes: '<path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
-  nutrition: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
-  foods: '<path d="M12 20.94c1.5 0 2.75 1.06 4 1.06 3 0 6-8 6-12.22A4.91 4.91 0 0 0 17 5c-2.22 0-4 1.44-5 2-1-.56-2.78-2-5-2a4.9 4.9 0 0 0-5 4.78C2 14 5 22 8 22c1.25 0 2.5-1.06 4-1.06Z"/><path d="M10 2c1 .5 2 2 2 5"/>',
-  training: '<path d="M14.4 14.4 9.6 9.6"/><path d="M18.657 21.485a2 2 0 1 1-2.829-2.828l-1.767 1.768a2 2 0 1 1-2.829-2.829l6.364-6.364a2 2 0 1 1 2.829 2.829l-1.768 1.767a2 2 0 1 1 2.828 2.829z"/><path d="m21.5 21.5-1.4-1.4"/><path d="M3.9 3.9 2.5 2.5"/><path d="M6.404 12.768a2 2 0 1 1-2.829-2.829l1.768-1.767a2 2 0 1 1-2.828-2.829l2.828-2.828a2 2 0 1 1 2.829 2.828l1.767-1.768a2 2 0 1 1 2.829 2.829z"/>',
-  running: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>',
-  routine: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
-  progress: '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
-  goals: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
-  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
-};
+// Ikonice su Phosphor (MIT, icons.js, pravi ga scripts/build-icons.mjs): jedan
+// crtež kroz celu aplikaciju umesto mešavine tri seta. Kao SF Symbols na
+// iPhone-u: obična linija, deblja na sitnim dugmićima, popunjena kad je nešto
+// aktivno.
+function phIcon(name, variant = "regular", className = "", extra = "") {
+  const body = PHOSPHOR[variant]?.[name] || PHOSPHOR.bold[name] || PHOSPHOR.regular[name] || PHOSPHOR.fill[name] || "";
+  return `<svg class="ph${className ? ` ${className}` : ""}" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"${extra}>${body}</svg>`;
+}
 
+// Tab ikonica ima dva sloja: liniju i popunjenu verziju. Aktivan tab (ili
+// bilo šta unutar .is-active) prikaže popunjenu, uz kratko „odskakanje“.
 function renderTabIcon(id) {
-  const paths = TAB_ICON_PATHS[id];
-  if (!paths) return "";
-  return `<svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+  if (!PHOSPHOR.regular[id]) return "";
+  return `<svg class="tab-icon ph" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true" focusable="false"><g class="ph-off">${PHOSPHOR.regular[id]}</g><g class="ph-on">${PHOSPHOR.fill[id] || PHOSPHOR.regular[id]}</g></svg>`;
 }
 
 // Primary destinations for the iOS-style bottom tab bar (phones).
@@ -387,7 +383,7 @@ function renderTabBar() {
     if (!group) return "";
     const isActive = activeGroup.id === group.id;
     return `
-      <button class="tab-bar-item ${isActive ? "is-active" : ""}" type="button" data-action="switch-tab" data-tab="${getGroupTargetTab(group)}" aria-label="${group.label}" aria-current="${isActive ? "page" : "false"}">
+      <button class="tab-bar-item ${isActive ? "is-active" : ""} ${isActive && state.tabEnter ? "is-popping" : ""}" type="button" data-action="switch-tab" data-tab="${getGroupTargetTab(group)}" aria-label="${group.label}" aria-current="${isActive ? "page" : "false"}">
         <span class="tab-bar-icon">${renderTabIcon(group.icon)}</span>
         <span class="tab-bar-label">${group.label}</span>
       </button>
@@ -400,7 +396,7 @@ function renderTabBar() {
       <div class="tab-bar-inner">
         ${items}
         <button class="tab-bar-item tab-bar-more ${isMoreActive ? "is-active" : ""} ${state.navMenuOpen ? "is-open" : ""}" type="button" data-action="toggle-nav-menu" aria-label="Više" aria-expanded="${state.navMenuOpen}" aria-controls="app-menu">
-          <span class="tab-bar-icon"><svg class="tab-icon" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></span>
+          <span class="tab-bar-icon">${renderTabIcon("more")}</span>
           <span class="tab-bar-label">Više</span>
         </button>
       </div>
@@ -453,11 +449,11 @@ function renderMoreSheet() {
       <div class="more-sheet-footer">
         <button class="ghost-button theme-toggle button-with-icon" type="button" data-action="toggle-theme" aria-label="Promeni temu">
           <span class="theme-toggle-face to-dark">
-            <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+            ${phIcon("moon", "regular", "theme-icon")}
             <span class="button-label">Tamna tema</span>
           </span>
           <span class="theme-toggle-face to-light">
-            <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+            ${phIcon("sun", "regular", "theme-icon")}
             <span class="button-label">Svetla tema</span>
           </span>
         </button>
@@ -6726,7 +6722,7 @@ function updateFoodSuggestions(query, selectedFood = null) {
           <span class="food-suggest-meta">${meta}</span>
         </button>
         <button type="button" class="food-suggest-add" tabindex="-1" aria-hidden="true" data-action="quick-add-food" data-food-id="${food.id}" data-meal-label="${escapeHtml(mealLabel)}" aria-label="Dodaj ${escapeHtml(food.name)}, ${formatFoodAmount(food, grams)}" title="Dodaj ${formatFoodAmount(food, grams)} · ${kcal} kcal">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          ${phIcon("add", "bold")}
         </button>
       </div>`;
   };
@@ -6753,16 +6749,16 @@ function updateFoodSuggestions(query, selectedFood = null) {
               .map((food) => ({ food, usage: usage[food.id] || {} }))
           : recent;
     const tabs = [
-      ["recent", "Nedavno", '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'],
-      ["favorites", "Favoriti", '<path d="m12 4 2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.4l-4.8 2.5.9-5.4-3.9-3.8 5.4-.8Z"/>'],
-      ["all", "Sve", '<rect x="4" y="4" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2"/>'],
+      ["recent", "Nedavno", "clock"],
+      ["favorites", "Favoriti", "star"],
+      ["all", "Sve", "grid"],
     ];
     list.setAttribute("role", "listbox");
     list.innerHTML =
       `<div class="food-suggest-tabs" role="none">${tabs
         .map(
           ([id, label, icon]) =>
-            `<button type="button" class="food-suggest-tab ${tab === id ? "is-active" : ""}" tabindex="-1" aria-hidden="true" data-action="set-suggest-tab" data-tab-id="${id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>${label}</button>`
+            `<button type="button" class="food-suggest-tab ${tab === id ? "is-active" : ""}" tabindex="-1" aria-hidden="true" data-action="set-suggest-tab" data-tab-id="${id}">${phIcon(icon, "bold")}${label}</button>`
         )
         .join("")}</div>` +
       (entries.length
@@ -10249,7 +10245,7 @@ function isRowMenuGroupActive(prefix) {
 function renderRowMenu(id, label, items) {
   const open = state.rowMenuOpenId === id;
   return {
-    toggle: `<button class="food-row-menu row-menu-toggle ${open ? "is-active" : ""}" type="button" data-action="toggle-row-menu" data-row-id="${escapeHtml(id)}" aria-label="Radnje za ${escapeHtml(label)}" aria-expanded="${open}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>`,
+    toggle: `<button class="food-row-menu row-menu-toggle ${open ? "is-active" : ""}" type="button" data-action="toggle-row-menu" data-row-id="${escapeHtml(id)}" aria-label="Radnje za ${escapeHtml(label)}" aria-expanded="${open}">${phIcon("dots", "bold")}</button>`,
     panel: open
       ? `<div class="food-row-actions row-menu-panel">${items
           .map(
@@ -10805,60 +10801,19 @@ async function runButtonAction(button, task, options = {}) {
 }
 
 function renderPasswordToggleIcon(isVisible) {
-  return isVisible
-    ? `
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-        <path fill="currentColor" d="M3.3 2.3 21.7 20.7l-1.4 1.4-3.1-3.1c-1.6.8-3.4 1.2-5.2 1.2-5.2 0-9.5-3-11.5-8 1-2.5 2.6-4.5 4.6-5.9L1.9 3.7l1.4-1.4Zm7.2 7.2 3.9 3.9a4 4 0 0 0-3.9-3.9Zm1.5-5.7c5.2 0 9.5 3 11.5 8a13.7 13.7 0 0 1-4.7 5.9l-1.5-1.5a11.5 11.5 0 0 0 3.7-4.4c-1.7-3.6-4.8-5.8-9-5.8-1.3 0-2.5.2-3.6.6L6.7 5.1c1.6-.8 3.4-1.3 5.3-1.3Zm0 4.2a4 4 0 0 1 4 4c0 .7-.2 1.4-.5 2l-5.5-5.5c.6-.3 1.3-.5 2-.5Z"/>
-      </svg>
-    `
-    : `
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-        <path fill="currentColor" d="M12 5c5.2 0 9.5 3 11.5 8-2 5-6.3 8-11.5 8S2.5 18 0.5 13C2.5 8 6.8 5 12 5Zm0 2c-4.2 0-7.3 2.2-9 6 1.7 3.8 4.8 6 9 6s7.3-2.2 9-6c-1.7-3.8-4.8-6-9-6Zm0 2.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7Zm0 2a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3Z"/>
-      </svg>
-    `;
+  return phIcon(isVisible ? "eye-off" : "eye", "regular", "", ' width="20" height="20"');
 }
 
 function renderMenuToggleIcon(isOpen) {
-  return isOpen
-    ? `
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-        <path fill="currentColor" d="M6.7 5.3 12 10.6l5.3-5.3 1.4 1.4-5.3 5.3 5.3 5.3-1.4 1.4-5.3-5.3-5.3 5.3-1.4-1.4 5.3-5.3-5.3-5.3 1.4-1.4Z"/>
-      </svg>
-    `
-    : `
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">
-        <path fill="currentColor" d="M3 6.75h18v1.8H3v-1.8Zm0 4.35h18v1.8H3v-1.8Zm0 4.35h18v1.8H3v-1.8Z"/>
-      </svg>
-    `;
+  return phIcon(isOpen ? "close" : "menu", "regular", "", ' width="20" height="20"');
 }
 
 function renderActionIcon(kind) {
-  const icons = {
-    add: '<path fill="currentColor" d="M11 5h2v14h-2zM5 11h14v2H5z"/>',
-    edit: '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-    delete:
-      '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/>',
-    save: '<path fill="currentColor" d="M5 4h11l3 3v13H5V4Zm2 2v4h8V6H7Zm0 12h10v-6H7v6Z"/>',
-    copy: '<path fill="currentColor" d="M8 7V4h11v13h-3v3H5V7h3Zm2 0h6v8h1V6H10v1Zm-3 2v9h7V9H7Z"/>',
-    open: '<path fill="currentColor" d="M4 7h7l2 2h7v10H4V7Zm2 2v8h12v-6h-6.2l-2-2H6Z"/>',
-    go: '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6"/>',
-    tag: '<path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="8" cy="8" r="1.6" fill="currentColor"/>',
-    swap: '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>',
-    undo: '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-    refresh: '<path fill="currentColor" d="M17.7 6.3A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.76-4.24L13 11h7V4l-2.3 2.3Z"/>',
-    signout: '<path fill="currentColor" d="M10 4H5v16h5v-2H7V6h3V4Zm1.5 4.5 1.4-1.4L18.8 13l-5.9 5.9-1.4-1.4L14.97 14H9v-2h5.97L11.5 8.5Z"/>',
-    apply: '<path fill="currentColor" d="M9 16.2 4.8 12l1.4-1.4L9 13.4l8.8-8.8L19.2 6 9 16.2Z"/>',
-    share: '<path fill="currentColor" d="M18 16.08a2.9 2.9 0 0 0-2.27 1.1l-6.1-3.55a2.9 2.9 0 0 0 0-1.26l6.04-3.52A2.92 2.92 0 1 0 14.8 6.9l-6.04 3.52a2.92 2.92 0 1 0 0 5.16l6.1 3.56a2.92 2.92 0 1 0 3.14-3.06Z"/>',
-    close: '<path fill="currentColor" d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6 6.4 5Z"/>',
-    minus: '<path fill="currentColor" d="M5 11h14v2H5z"/>',
-    up: '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M6 15l6-6 6 6"/>',
-    down: '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6"/>',
-    "chevron-right": '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6"/>',
-    heart: '<path fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20Z"/>',
-    flash: '<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M13 2 3.5 14h6.2l-1.4 8L20.5 9h-6.2Z"/>',
-    spinner: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="34 16"/>',
-  };
-  return `<span class="button-icon ${kind === "spinner" ? "is-spinning" : ""}" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" focusable="false">${icons[kind] || icons.add}</svg></span>`;
+  const svg =
+    kind === "spinner"
+      ? '<svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="34 16"/></svg>'
+      : phIcon(PHOSPHOR.bold[kind] ? kind : "add", "bold", "", ' width="18" height="18"');
+  return `<span class="button-icon ${kind === "spinner" ? "is-spinning" : ""}" data-icon="${kind}" aria-hidden="true">${svg}</span>`;
 }
 
 function refreshSyncStatusUi() {
@@ -11245,53 +11200,40 @@ function renderUnitField(id, label, unit, inputHtml, full = false) {
 }
 
 function renderInfoIcon() {
-  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.6v.2"/></svg>';
+  return phIcon("info", "bold");
 }
 
 function renderRestIcon() {
-  return '<svg class="training-rest-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>';
+  return phIcon("timer", "bold", "training-rest-icon");
 }
 
-// Linijske ikonice za redove na Danas i naslove u Obaveštenjima (umesto
-// emodžija, koji se razlikuju od uređaja do uređaja i ne prate temu).
-const LINE_ICON_PATHS = {
-  water: '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
-  coffee: '<path d="M10 2v2"/><path d="M14 2v2"/><path d="M6 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/>',
-  steps: '<path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/>',
-  sleep: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
-  burn: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
-  weight: '<circle cx="12" cy="5" r="3"/><path d="M6.5 8a2 2 0 0 0-1.9 1.46L2.1 18.5A2 2 0 0 0 4 21h16a2 2 0 0 0 1.93-2.54L19.4 9.5A2 2 0 0 0 17.48 8Z"/>',
-  summary: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
-};
-
+// Metrike (voda, kafa, koraci, san...) su popunjene ikonice u obojenoj
+// pločici, kao u Zdravlju na iPhone-u; boja dolazi iz data-icon (styles.css).
 function renderLineIcon(name) {
-  const paths = LINE_ICON_PATHS[name] || TAB_ICON_PATHS[name] || "";
-  return `<svg class="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  return phIcon(name, PHOSPHOR.fill[name] ? "fill" : "regular", "line-icon", ` data-icon="${name}"`);
 }
 
 function renderChevronIcon(isOpen) {
-  return `<svg class="chevron-icon ${isOpen ? "is-open" : ""}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>`;
+  return phIcon("down", "bold", `chevron-icon ${isOpen ? "is-open" : ""}`);
 }
 
 // Horizontal chevron for the sidebar collapse control.
 function renderSideChevronIcon(pointsLeft) {
-  const path = pointsLeft ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6";
-  return `<svg class="chevron-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+  return phIcon(pointsLeft ? "chevron-left" : "chevron-right", "bold", "chevron-icon");
 }
 
-// Crafted favorite star — outline when off, filled when active. Replaces ★/☆.
+// Zvezdica za omiljeno: obris kad nije, popunjena kad jeste.
 function renderStarIcon(isActive) {
-  return `<svg class="star-icon" viewBox="0 0 24 24" fill="${isActive ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.4l2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.6l-5.1 2.68.98-5.68L3.75 9.4l5.7-.83z"/></svg>`;
+  return phIcon("star", isActive ? "fill" : "bold", `star-icon ${isActive ? "is-on" : ""}`);
 }
 
 // Small up/down trend arrow — replaces ↑/↓ text glyphs in delta readouts.
 function renderTrendArrowIcon(down) {
-  return `<svg class="trend-arrow-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${down ? "M12 5v14M6 13l6 6 6-6" : "M12 19V5M6 11l6-6 6 6"}"/></svg>`;
+  return phIcon(down ? "arrow-down" : "arrow-up", "bold", "trend-arrow-icon");
 }
 
-// Small search glass — same mark as the Namirnice search box, reused inline in field icons.
 function renderSearchIcon() {
-  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg>`;
+  return phIcon("search", "bold");
 }
 
 function renderAuthShell() {
@@ -12091,7 +12033,7 @@ function renderPlanEntryComposer(meals, companionSuggestions, draftFood) {
         <div class="food-search-control has-scan">
           <span class="food-search-control-icon" aria-hidden="true">${renderSearchIcon()}</span>
           <button class="food-search-scan" type="button" data-action="open-scanner" data-scan-return="composer" aria-label="Skeniraj barkod proizvoda" title="Skeniraj barkod">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8"/><path d="M11 8v8"/><path d="M15 8v8"/><path d="M18 8v8"/></svg>
+            ${phIcon("barcode", "bold")}
           </button>
           <input id="food-search-input" name="foodSearch" placeholder="Koju namirnicu dodaješ?" value="${escapeHtml(planFoodSearchValue)}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next" role="combobox" aria-autocomplete="list" aria-controls="food-suggest" aria-expanded="false" aria-label="Pretraga namirnica" required />
         </div>
@@ -12649,7 +12591,7 @@ function renderBreathDialog() {
           <p>udah 4 · zadrži 7 · izdah 8</p>
         </div>
         <button class="ghost-button icon-only-action breath-sound ${breath.sound ? "" : "is-off"}" type="button" data-action="toggle-breath-sound" aria-pressed="${breath.sound}" aria-label="${breath.sound ? "Isključi zvuk" : "Uključi zvuk"}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4Z"/>${breath.sound ? '<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>' : '<path d="m16 9.5 5 5M21 9.5l-5 5"/>'}</svg>
+          ${phIcon(breath.sound ? "speaker-on" : "speaker-off")}
         </button>
       </div>
       <svg class="breath-figure" viewBox="0 0 300 270" aria-hidden="true">
@@ -13667,7 +13609,7 @@ function renderPlanWelcomeGuide(calorieGoal) {
         <li class="plan-welcome-step ${hasGoal ? "is-done" : ""}">
           <span class="plan-welcome-step-num" aria-hidden="true">${
             hasGoal
-              ? `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`
+              ? `${phIcon("check", "bold", "", ' width="16" height="16"')}`
               : "1"
           }</span>
           <div class="plan-welcome-step-body">
@@ -13895,7 +13837,7 @@ function renderMealEntryRow(entry, isReadOnly, { selecting = false } = {}) {
       }
         <div class="meal-entry-main">
           <div class="meal-entry-title-group">
-            ${selecting ? `<span class="meal-entry-check" aria-hidden="true">${selected ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>` : ""}</span>` : ""}
+            ${selecting ? `<span class="meal-entry-check" aria-hidden="true">${selected ? `${phIcon("check", "bold")}` : ""}</span>` : ""}
             <strong>${escapeHtml(entry.foodName)}</strong>
           </div>
         </div>
@@ -13967,7 +13909,7 @@ function renderMealRecipeGroup(group, isReadOnly) {
             <div class="meal-entry-title-group">
               <strong>${escapeHtml(group.name)}</strong>
               <span class="meal-entry-group-badge">recept · ${count} ${srPlural(count, "sastojak", "sastojka", "sastojaka")}</span>
-              <svg class="meal-entry-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+              ${phIcon("down", "bold", "meal-entry-group-chevron")}
             </div>
           </div>
           <div class="meal-entry-stats">
@@ -14268,7 +14210,7 @@ function renderPlanTab(entries) {
                             mealEntries.length
                               ? `<label class="meal-status ${isMealDone ? "is-done" : ""} ${isMealPartial ? "is-partial" : ""} ${mealLabel === nextMealLabel ? "is-next" : ""}" title="${isMealDone ? "Pojedeno — tapni da skineš oznaku" : "Označi kao pojedeno"}">
                                   <input class="meal-toggle-checkbox" type="checkbox" data-action="toggle-plan-meal-done" data-meal-label="${escapeHtml(mealLabel)}" ${isMealDone ? "checked" : ""} aria-label="${isMealDone ? "Skini oznaku da je obrok pojeden" : "Označi obrok kao pojeden"}" />
-                                  <span class="meal-status-ui" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+                                  <span class="meal-status-ui" aria-hidden="true">${phIcon("check", "bold")}</span>
                                 </label>`
                               : `<span class="meal-status meal-status--empty" aria-hidden="true"><span class="meal-status-ui"></span></span>`
                           }
@@ -14310,7 +14252,7 @@ function renderPlanTab(entries) {
                                   aria-expanded="${!isMealCollapsed}"
                                   aria-label="${isMealCollapsed ? "Raširi obrok" : "Skupi obrok"}"
                                 >
-                                  <svg class="meal-collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+                                  ${phIcon("down", "bold", "meal-collapse-chevron")}
                                 </button>`
                               : ""
                           }
@@ -14352,12 +14294,12 @@ function renderPlanTab(entries) {
                               : isPickingRecipeForMeal(mealLabel)
                                 ? renderMealRecipePicker(mealLabel)
                                 : `<div class="meal-add-rows"><button class="meal-add-row" type="button" data-action="start-add-to-meal" data-meal-label="${escapeHtml(mealLabel)}">
-                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                  ${phIcon("add", "bold")}
                                   <span>Dodaj namirnicu</span>
                                 </button>${
                                   (store.favoriteMeals || []).length
                                     ? `<button class="meal-add-row" type="button" data-action="open-meal-recipe-picker" data-meal-label="${escapeHtml(mealLabel)}">
-                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                  ${phIcon("add", "bold")}
                                   <span>Dodaj obrok</span>
                                 </button>`
                                     : ""
@@ -14370,7 +14312,7 @@ function renderPlanTab(entries) {
                                     : ""
                                 }${
                                   mealEntries.length
-                                    ? `<button class="meal-more-toggle ${state.mealMoreKey === getMealNoteKey(mealLabel) ? "is-open" : ""}" type="button" data-action="toggle-meal-more" data-meal-label="${escapeHtml(mealLabel)}" aria-expanded="${state.mealMoreKey === getMealNoteKey(mealLabel)}">Više<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`
+                                    ? `<button class="meal-more-toggle ${state.mealMoreKey === getMealNoteKey(mealLabel) ? "is-open" : ""}" type="button" data-action="toggle-meal-more" data-meal-label="${escapeHtml(mealLabel)}" aria-expanded="${state.mealMoreKey === getMealNoteKey(mealLabel)}">Više${phIcon("down", "bold")}</button>`
                                     : ""
                                 }</div>`
                             : ""
@@ -14413,7 +14355,7 @@ function renderPlanTab(entries) {
         // pritiskalo slučajno. Ostaje samo zaključavanje, koje ništa ne briše.
         entries.length || isDayLocked
           ? `<div class="meal-secondary-actions plan-delete-actions">
-              ${entries.length || isDayLocked ? `<button class="meal-secondary-action plan-lock-button" type="button" data-action="toggle-plan-day-lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="${isDayLocked ? "M8 11V7a4 4 0 0 1 7.8-1.2" : "M8 11V7a4 4 0 0 1 8 0v4"}"/></svg>${isDayLocked ? "Otključaj dan" : "Zaključaj dan"}</button>` : ""}
+              ${entries.length || isDayLocked ? `<button class="meal-secondary-action plan-lock-button" type="button" data-action="toggle-plan-day-lock">${phIcon(isDayLocked ? "unlock" : "lock", "bold")}${isDayLocked ? "Otključaj dan" : "Zaključaj dan"}</button>` : ""}
             </div>`
           : ""
       }
@@ -14635,13 +14577,13 @@ function renderFoodsTab() {
       }
 
       <div class="foods-search">
-        <span class="foods-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></span>
+        <span class="foods-search-icon" aria-hidden="true">${phIcon("search", "bold")}</span>
         <input id="food-search" type="search" value="${escapeHtml(state.foodSearch)}" placeholder="Pretraga namirnica..." aria-label="Pretraga namirnica" autocomplete="off" />
         <button class="foods-search-clear ${state.foodSearch ? "" : "is-hidden"}" type="button" data-action="clear-food-search" aria-label="Obriši pretragu">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          ${phIcon("close", "bold")}
         </button>
         <button class="foods-filter-toggle foods-scan-inline" type="button" data-action="open-scanner" aria-label="Skeniraj barkod" title="Skeniraj barkod">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8"/><path d="M11 8v8"/><path d="M15 8v8"/><path d="M18 8v8"/></svg>
+          ${phIcon("barcode", "bold")}
         </button>
       </div>
 
@@ -14667,7 +14609,7 @@ function renderFoodsTab() {
 
       <div class="foods-secondary">
         <button class="foods-scan-btn" type="button" data-action="open-scanner">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8"/><path d="M11 8v8"/><path d="M15 8v8"/><path d="M18 8v8"/></svg>
+          ${phIcon("barcode", "bold")}
           Skeniraj
         </button>
         <button class="foods-add-inline solid-button button-with-icon" type="button" data-action="open-food-editor-dialog">
@@ -14706,7 +14648,7 @@ function renderFoodsTab() {
                   aria-label="Akcije za ${escapeHtml(food.name)}"
                   aria-expanded="${menuOpen ? "true" : "false"}"
                 >
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+                  ${phIcon("dots", "bold")}
                 </button>
                 ${
                   menuOpen
@@ -14767,7 +14709,7 @@ function getNextOpenMealLabel() {
 function renderFoodsAddFab() {
   return `
     <button class="foods-add-fab" type="button" data-action="open-food-editor-dialog" aria-label="Nova namirnica u bazi">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      ${phIcon("add", "bold")}
       Nova namirnica
     </button>
   `;
@@ -14953,10 +14895,10 @@ function renderRecipesTab() {
           ? `
             <div class="stack recipe-filter-stack" style="margin-bottom:14px;">
               <div class="foods-search recipe-search">
-                <span class="foods-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.4-3.4"/></svg></span>
+                <span class="foods-search-icon" aria-hidden="true">${phIcon("search", "bold")}</span>
                 <input id="recipe-search" type="search" value="${escapeHtml(state.recipeSearch)}" placeholder="Pretraži recepte ili sastojke…" aria-label="Pretraga recepata" autocomplete="off" />
                 <button class="foods-search-clear ${state.recipeSearch ? "" : "is-hidden"}" type="button" data-action="clear-recipe-search" aria-label="Obriši pretragu">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                  ${phIcon("close", "bold")}
                 </button>
               </div>
               ${
@@ -15273,7 +15215,7 @@ function renderTrainingBuilderPick(builder) {
         <span class="foods-search-icon" aria-hidden="true">${renderSearchIcon()}</span>
         <input id="exercise-search" type="search" value="${escapeHtml(builder.query)}" placeholder="Pretraži vežbe" aria-label="Pretraži vežbe" autocomplete="off" data-no-autofocus />
         <button class="foods-search-clear ${builder.query ? "" : "is-hidden"}" type="button" data-action="clear-exercise-search" aria-label="Obriši pretragu">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+          ${phIcon("close", "bold")}
         </button>
       </div>
       <div class="foods-chips training-builder-chips" role="group" aria-label="Grupa mišića">
@@ -21258,6 +21200,7 @@ function captureValueMotion() {
     weekday: state.selectedWeekday,
     weekTrack: state.selectedWeekTrack,
     rings: all(VALUE_MOTION.rings).map((el) => el.style.strokeDashoffset),
+    doneTiles: all(".today-tile.is-done").map(getTodayTileKey),
     bars: all(VALUE_MOTION.bars).map((el) => el.style.width),
     nums: all(VALUE_MOTION.nums).map((el) => {
       const node = getLeadingIntegerNode(el);
@@ -21287,16 +21230,48 @@ let justCheckedKey = "";
     true
   )
 );
+// Pločica na Danas (voda, kafa, koraci...) na koju je korisnik upravo tapnuo:
+// posle rendera ikonica kratko „poskoči“, a kad pločica tek tada dostigne
+// cilj, ide mala proslava i Taptic „uspeh“.
+let justBumpedTile = "";
+document.addEventListener(
+  "click",
+  (event) => {
+    const button = event.target instanceof Element ? event.target.closest("[data-action]") : null;
+    const tile = button?.closest(".today-tile, .today-row");
+    justBumpedTile = tile ? getTodayTileKey(tile) : "";
+  },
+  true
+);
+function getTodayTileKey(el) {
+  return (String(el.className).match(/today-(?:tile|row)--([\w-]+)/) || [])[1] || "";
+}
+function playTileMotion(bumpKey, doneBefore) {
+  const restart = (el, className) => {
+    if (!el) return;
+    el.classList.remove(className);
+    void el.offsetWidth;
+    el.classList.add(className);
+    el.addEventListener("animationend", () => el.classList.remove(className), { once: true });
+  };
+  if (bumpKey) restart(document.querySelector(`.today-tile--${bumpKey}, .today-row--${bumpKey}`), "is-bumped");
+  const newlyDone = [...document.querySelectorAll(".today-tile.is-done")].filter((el) => !doneBefore.includes(getTodayTileKey(el)));
+  newlyDone.forEach((el) => restart(el, "is-celebrating"));
+  if (newlyDone.length) nativeHaptic("success");
+}
 function getCheckMotionKey(input) {
   return `${input.dataset.action}|${Object.entries(input.dataset).filter(([key]) => key !== "action").map(([key, value]) => `${key}=${value}`).join(",")}`;
 }
 function replayValueMotion(before) {
   const popKey = justCheckedKey;
   justCheckedKey = "";
+  const bumpKey = justBumpedTile;
+  justBumpedTile = "";
   // Drugi dan ili tab nije „promena vrednosti“, nego drugi sadržaj.
   if (!before || before.tab !== state.activeTab || before.weekday !== state.selectedWeekday || before.weekTrack !== state.selectedWeekTrack) {
     return;
   }
+  playTileMotion(bumpKey, before.doneTiles || []);
   const slide = (selector, previous, prop) => {
     const els = [...document.querySelectorAll(selector)];
     if (els.length !== previous.length) {
@@ -21530,11 +21505,11 @@ function renderApp() {
           })()}
           <button class="ghost-button theme-toggle button-with-icon" type="button" data-action="toggle-theme" aria-label="Promeni temu">
             <span class="theme-toggle-face to-dark">
-              <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+              ${phIcon("moon", "regular", "theme-icon")}
               <span class="button-label">Tamna tema</span>
             </span>
             <span class="theme-toggle-face to-light">
-              <svg class="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+              ${phIcon("sun", "regular", "theme-icon")}
               <span class="button-label">Svetla tema</span>
             </span>
           </button>
@@ -22902,9 +22877,7 @@ async function handleDocumentClick(event) {
     actionTarget.classList.toggle("is-off", !breath.sound);
     actionTarget.setAttribute("aria-pressed", String(breath.sound));
     actionTarget.setAttribute("aria-label", breath.sound ? "Isključi zvuk" : "Uključi zvuk");
-    actionTarget.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4Z"/>${
-      breath.sound ? '<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>' : '<path d="m16 9.5 5 5M21 9.5l-5 5"/>'
-    }</svg>`;
+    actionTarget.innerHTML = phIcon(breath.sound ? "speaker-on" : "speaker-off");
     return;
   }
 

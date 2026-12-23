@@ -77,6 +77,7 @@
     </noscript>
     <!-- app.js imports these statically; preloading lets them download alongside
          app.js instead of after it has been parsed (one fewer round trip on a cold start). -->
+    <link rel="modulepreload" href="./icons.js" />
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js" crossorigin />
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.10.0/firebase-auth.js" crossorigin />
     <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js" crossorigin />

@@ -22973,3 +22973,189 @@ html.is-app-locked body {
 .running-health-note .run-import-bar {
   margin-top: 10px;
 }
+
+/* ============================================================
+   2026-12-23 — Ikonice (Phosphor) i animacije za iPhone app.
+   Jedan crtež kroz celu aplikaciju: linija kad je mirno, popunjena kad je
+   aktivno (kao SF Symbols), deblja na sitnim dugmićima. Metrike na Danas su
+   popunjene ikonice u obojenim pločicama, kao u Zdravlju.
+   ============================================================ */
+svg.ph {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+.tab-icon .ph-on,
+.tab-icon .ph-off {
+  transition: opacity 0.18s ease;
+}
+.tab-icon .ph-on {
+  opacity: 0;
+}
+.is-active .tab-icon .ph-on,
+.workspace-header-icon .tab-icon .ph-on,
+.auth-logo .tab-icon .ph-on,
+.onboarding-logo .tab-icon .ph-on {
+  opacity: 1;
+}
+.is-active .tab-icon .ph-off,
+.workspace-header-icon .tab-icon .ph-off,
+.auth-logo .tab-icon .ph-off,
+.onboarding-logo .tab-icon .ph-off {
+  opacity: 0;
+}
+:root[data-theme] .tab-bar-item .tab-bar-icon svg {
+  width: 26px;
+  height: 26px;
+}
+:root[data-theme] .tab-bar-item.is-active .tab-bar-icon svg {
+  transform: none;
+}
+@keyframes ft-tab-pop {
+  0% { transform: scale(0.72); }
+  45% { transform: scale(1.16); }
+  72% { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+@keyframes ft-fade-in {
+  from { opacity: 0; }
+}
+:root[data-theme] .tab-bar-item.is-popping .tab-bar-icon svg {
+  animation: ft-tab-pop 0.46s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+.tab-bar-item.is-popping .tab-icon .ph-on {
+  animation: ft-fade-in 0.22s ease both;
+}
+.more-sheet-item:active .tab-icon,
+.menu-tab-button:active .tab-icon {
+  transform: scale(0.88);
+  transition: transform 0.1s ease;
+}
+
+/* Dugmad: ikonica reaguje na pritisak. */
+.button-icon svg {
+  transition: transform 0.28s cubic-bezier(0.3, 0.7, 0.4, 1.4);
+}
+:is(button, a):active > .button-icon[data-icon="add"] svg,
+:is(button, a):active > .button-icon[data-icon="close"] svg {
+  transform: rotate(90deg) scale(0.9);
+}
+:is(button, a):active > .button-icon[data-icon="refresh"] svg,
+:is(button, a):active > .button-icon[data-icon="undo"] svg {
+  transform: rotate(-120deg);
+}
+:is(button, a):active > .button-icon[data-icon="delete"] svg {
+  transform: rotate(-12deg) translateY(-1px);
+}
+:is(button, a):active > .button-icon[data-icon="go"] svg,
+:is(button, a):active > .button-icon[data-icon="chevron-right"] svg {
+  transform: translateX(3px);
+}
+:is(button, a):active > .button-icon[data-icon="heart"] svg,
+:is(button, a):active > .button-icon[data-icon="apply"] svg,
+:is(button, a):active > .button-icon[data-icon="save"] svg {
+  transform: scale(0.8);
+}
+.star-icon.is-on {
+  color: oklch(0.78 0.16 80);
+}
+
+/* Boje metrika (svetla tema). */
+:root[data-theme] .line-icon[data-icon] {
+  color: var(--metric, currentColor);
+}
+:root[data-theme] :is(.today-tile-icon, .today-row-icon):has(> .line-icon[data-icon]) {
+  background: color-mix(in srgb, var(--metric) 15%, transparent);
+  color: var(--metric);
+}
+:root[data-theme] .line-icon[data-icon="water"],
+:root[data-theme] :has(> .line-icon[data-icon="water"]) { --metric: oklch(0.6 0.15 245); }
+:root[data-theme] .line-icon[data-icon="coffee"],
+:root[data-theme] :has(> .line-icon[data-icon="coffee"]) { --metric: oklch(0.55 0.09 55); }
+:root[data-theme] .line-icon[data-icon="steps"],
+:root[data-theme] :has(> .line-icon[data-icon="steps"]) { --metric: oklch(0.66 0.17 45); }
+:root[data-theme] .line-icon[data-icon="sleep"],
+:root[data-theme] :has(> .line-icon[data-icon="sleep"]) { --metric: oklch(0.55 0.16 285); }
+:root[data-theme] .line-icon[data-icon="burn"],
+:root[data-theme] :has(> .line-icon[data-icon="burn"]) { --metric: oklch(0.62 0.2 32); }
+:root[data-theme] .line-icon[data-icon="weight"],
+:root[data-theme] :has(> .line-icon[data-icon="weight"]) { --metric: oklch(0.58 0.1 195); }
+:root[data-theme] .line-icon[data-icon="plan"],
+:root[data-theme] :has(> .line-icon[data-icon="plan"]) { --metric: oklch(0.6 0.14 150); }
+:root[data-theme] .line-icon[data-icon="training"],
+:root[data-theme] :has(> .line-icon[data-icon="training"]) { --metric: oklch(0.6 0.18 15); }
+:root[data-theme] .line-icon[data-icon="summary"],
+:root[data-theme] :has(> .line-icon[data-icon="summary"]) { --metric: var(--accent); }
+:root[data-theme="dark"] .line-icon[data-icon="water"],
+:root[data-theme="dark"] :has(> .line-icon[data-icon="water"]) { --metric: oklch(0.74 0.13 245); }
+:root[data-theme="dark"] .line-icon[data-icon="coffee"],
+:root[data-theme="dark"] :has(> .line-icon[data-icon="coffee"]) { --metric: oklch(0.74 0.08 60); }
+:root[data-theme="dark"] .line-icon[data-icon="steps"],
+:root[data-theme="dark"] :has(> .line-icon[data-icon="steps"]) { --metric: oklch(0.76 0.15 50); }
+:root[data-theme="dark"] .line-icon[data-icon="sleep"],
+:root[data-theme="dark"] :has(> .line-icon[data-icon="sleep"]) { --metric: oklch(0.72 0.13 285); }
+:root[data-theme="dark"] .line-icon[data-icon="burn"],
+:root[data-theme="dark"] :has(> .line-icon[data-icon="burn"]) { --metric: oklch(0.72 0.17 35); }
+:root[data-theme="dark"] .line-icon[data-icon="weight"],
+:root[data-theme="dark"] :has(> .line-icon[data-icon="weight"]) { --metric: oklch(0.74 0.09 195); }
+:root[data-theme="dark"] .line-icon[data-icon="plan"],
+:root[data-theme="dark"] :has(> .line-icon[data-icon="plan"]) { --metric: oklch(0.76 0.13 150); }
+:root[data-theme="dark"] .line-icon[data-icon="training"],
+:root[data-theme="dark"] :has(> .line-icon[data-icon="training"]) { --metric: oklch(0.72 0.15 15); }
+:root[data-theme="dark"] :is(.today-tile-icon, .today-row-icon):has(> .line-icon[data-icon]) {
+  background: color-mix(in srgb, var(--metric) 22%, transparent);
+}
+:root[data-theme] .today-tile-icon,
+:root[data-theme] .today-row-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+}
+:root[data-theme] .today-tile-icon .line-icon,
+:root[data-theme] .today-row-icon .line-icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* Tap na pločicu (+250 ml, +1 kafa...): ikonica poskoči. Cilj dostignut:
+   pločica kratko zasija. */
+@keyframes ft-icon-bump {
+  0% { transform: scale(1); }
+  30% { transform: scale(1.28) rotate(-8deg); }
+  60% { transform: scale(0.92) rotate(3deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+@keyframes ft-tile-celebrate {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--metric, var(--accent)) 45%, transparent); transform: scale(1); }
+  35% { transform: scale(1.025); }
+  100% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--metric, var(--accent)) 0%, transparent); transform: scale(1); }
+}
+.is-bumped :is(.today-tile-icon, .today-row-icon) {
+  animation: ft-icon-bump 0.5s cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+.today-tile.is-celebrating {
+  animation: ft-tile-celebrate 0.8s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.today-tile.is-celebrating .today-tile-icon {
+  animation: ft-icon-bump 0.6s cubic-bezier(0.3, 0.7, 0.4, 1) 0.05s both;
+}
+.today-tile:has(.line-icon[data-icon="water"]) { --metric: oklch(0.6 0.15 245); }
+.today-tile:has(.line-icon[data-icon="coffee"]) { --metric: oklch(0.55 0.09 55); }
+.today-tile:has(.line-icon[data-icon="steps"]) { --metric: oklch(0.66 0.17 45); }
+.today-tile:has(.line-icon[data-icon="sleep"]) { --metric: oklch(0.55 0.16 285); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-bar-item.is-popping .tab-bar-icon svg,
+  .tab-bar-item.is-popping .tab-icon .ph-on,
+  .is-bumped :is(.today-tile-icon, .today-row-icon),
+  .today-tile.is-celebrating,
+  .today-tile.is-celebrating .today-tile-icon {
+    animation: none !important;
+  }
+  .button-icon svg,
+  .tab-icon .ph-on,
+  .tab-icon .ph-off {
+    transition: none;
+  }
+}
+.tab-bar-more.is-open .tab-icon .ph-on { opacity: 1; }
+.tab-bar-more.is-open .tab-icon .ph-off { opacity: 0; }

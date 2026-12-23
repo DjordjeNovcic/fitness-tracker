@@ -18,6 +18,7 @@ cp index.html privacy.html manifest.webmanifest sw.js firebase.json "$OUT"/
 cp -R icons "$OUT"/
 
 $ESBUILD app.js --minify --format=esm --target=es2020 --log-level=warning --outfile="$OUT/app.js"
+$ESBUILD icons.js --minify --format=esm --target=es2020 --log-level=warning --outfile="$OUT/icons.js"
 $ESBUILD styles.css --minify --log-level=warning --outfile="$OUT/styles.css"
 for file in data/*.js; do
   $ESBUILD "$file" --minify --log-level=warning --outfile="$OUT/$file"
@@ -27,4 +28,4 @@ done
 touch "$OUT/.nojekyll"
 
 echo "Sajt je u $OUT/:"
-du -sh "$OUT"/app.js "$OUT"/styles.css "$OUT"/data/*.js
+du -sh "$OUT"/app.js "$OUT"/icons.js "$OUT"/styles.css "$OUT"/data/*.js
