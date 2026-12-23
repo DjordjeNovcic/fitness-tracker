@@ -863,8 +863,9 @@ function syncThemeColor() {
   // Na telefonu je vrh Danas sada papir (petrol je samo kartica ispod).
   const onPlanBlock =
     Boolean(state.authUser) && state.authReady && !shouldShowOnboarding() && state.activeTab === "plan" && window.innerWidth > 720;
-  const color = onPlanBlock ? "#073C49" : dark ? "#101719" : "#F4F5F2";
-  syncNativeStatusBar(dark);
+  const launching = !state.authReady || Boolean(document.querySelector(".launch:not(.is-leaving)"));
+  const color = launching ? "#0A4352" : onPlanBlock ? "#073C49" : dark ? "#101719" : "#F4F5F2";
+  syncNativeStatusBar(dark || launching);
   if (meta.getAttribute("content") !== color) meta.setAttribute("content", color);
 }
 
@@ -951,7 +952,7 @@ let nativeSplashHidden = false;
 function hideNativeSplash() {
   if (!NATIVE_APP || nativeSplashHidden) return;
   nativeSplashHidden = true;
-  nativeCall("SplashScreen", "hide", { fadeOutDuration: 220 });
+  nativeCall("SplashScreen", "hide", { fadeOutDuration: 150 });
 }
 
 // --- Lokalna obaveštenja (zamena za Telegram/Blaze u iOS aplikaciji) --------
@@ -1463,7 +1464,8 @@ function initNativeApp() {
   nativeListen("FitApp", "pendingAction", () => drainNativeActions());
   // „Gotovo“ iznad tastature: brojčana tastatura na iOS-u nema Enter.
   nativeCall("Keyboard", "setAccessoryBarVisible", { isVisible: true });
-  syncNativeStatusBar(document.documentElement.dataset.theme === "dark");
+  // Dok traje ekran pri pokretanju (petrol), statusna traka je svetla.
+  syncNativeStatusBar(true);
   // Tap na obaveštenje otvara odgovarajući tab.
   registerNativeNotificationActions();
   nativeListen("LocalNotifications", "localNotificationActionPerformed", (event) => {
@@ -1506,6 +1508,9 @@ function initNativeApp() {
       scheduleNativeWidgetUpdate(800);
     }
   });
+  // Web ekran pri pokretanju je iste boje kao nativni splash i već je
+  // nacrtan, pa se splash sklanja odmah: dalje čekanje prati animacija.
+  window.requestAnimationFrame(() => window.requestAnimationFrame(hideNativeSplash));
   // Ako nešto zapne pri pokretanju, splash ne sme da ostane zauvek.
   window.setTimeout(hideNativeSplash, 4000);
 }
@@ -10353,15 +10358,42 @@ function renderWorkspaceHeader() {
 
 function renderLoadingShell() {
   return `
-    <main class="shell app-main loading-shell" aria-busy="true" aria-label="Učitavanje">
-      <div class="sk-head"><span class="skeleton sk-title"></span><span class="skeleton sk-toggle"></span></div>
-      <span class="skeleton sk-date"></span>
-      <div class="sk-days"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
-      <div class="sk-hero"><span class="sk-ring"></span><span class="sk-hero-lines"><span></span><span></span><span></span></span></div>
-      <div class="skeleton-card sk-list"><span class="skeleton sk-row"></span><span class="skeleton sk-row"></span><span class="skeleton sk-row"></span></div>
-      <p class="loading-shell-note">Povezujem aplikaciju…</p>
-    </main>
+      <div class="launch" role="status" aria-live="polite" aria-label="Učitavanje">
+          <div class="launch-mark">
+            <svg class="launch-rings" viewBox="0 0 220 220" aria-hidden="true">
+              <circle class="launch-track launch--kcal" cx="110" cy="110" r="104.5"></circle>
+              <circle class="launch-track launch--protein" cx="110" cy="110" r="91.5"></circle>
+              <circle class="launch-track launch--carbs" cx="110" cy="110" r="78.5"></circle>
+              <circle class="launch-track launch--fat" cx="110" cy="110" r="65.5"></circle>
+              <circle class="launch-arc launch--kcal" cx="110" cy="110" r="104.5" style="--c:656.6"></circle>
+              <circle class="launch-arc launch--protein" cx="110" cy="110" r="91.5" style="--c:574.9"></circle>
+              <circle class="launch-arc launch--carbs" cx="110" cy="110" r="78.5" style="--c:493.2"></circle>
+              <circle class="launch-arc launch--fat" cx="110" cy="110" r="65.5" style="--c:411.5"></circle>
+            </svg>
+            <img class="launch-icon" src="./icons/icon.svg" alt="" width="88" height="88" />
+          </div>
+          <div class="launch-word">Fit Tracker</div>
+          <div class="launch-note">${state.authUser ? "Učitavam tvoj dan…" : "Povezujem aplikaciju…"}</div>
+        </div>
   `;
+}
+
+// Ekran pri pokretanju ne nestaje odjednom: pre prvog pravog rendera se
+// prebaci preko aplikacije i odigra izlaz (ikonica i prstenovi se rašire,
+// podloga izbledi), dok se ispod već crta Danas.
+function releaseLaunchScreen() {
+  const launch = document.querySelector("#app > .launch");
+  if (!launch) return;
+  if (prefersReducedMotion()) {
+    launch.remove();
+    return;
+  }
+  document.body.appendChild(launch);
+  launch.classList.add("is-leaving");
+  launch.setAttribute("aria-hidden", "true");
+  window.setTimeout(() => launch.remove(), 700);
+  // Statusna traka prati temu čim ekran krene da nestaje.
+  window.setTimeout(syncThemeColor, 0);
 }
 
 // First-run onboarding only for a genuinely fresh account — never for users
@@ -21432,9 +21464,10 @@ function renderApp() {
     document.body.classList.remove("plan-compact", "plan-scrolled");
     state.navMenuOpen = false;
     syncBodyScrollLock();
-    document.querySelector("#app").innerHTML = renderLoadingShell();
+    if (!document.querySelector("#app > .launch")) document.querySelector("#app").innerHTML = renderLoadingShell();
     return;
   }
+  releaseLaunchScreen();
 
   if (!state.authUser) {
     document.body.classList.remove("plan-compact", "plan-scrolled");

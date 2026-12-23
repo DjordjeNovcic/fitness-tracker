@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#F4F5F2" />
+    <meta name="theme-color" content="#0A4352" />
     <meta name="description" content="Obroci, kalorije, trening i napredak na jednom mestu." />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -24,7 +24,7 @@
           root.setAttribute("data-theme-pref", pref || "auto");
           // Browser chrome / iOS status bar follows the app theme, not a fixed green.
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute("content", mode === "dark" ? "#101719" : "#F4F5F2");
+          if (meta) meta.setAttribute("content", !document.body || document.querySelector(".launch") ? "#0A4352" : mode === "dark" ? "#101719" : "#F4F5F2");
         }
         var stored;
         try { stored = localStorage.getItem("ft-theme"); } catch (e) {}
@@ -88,17 +88,28 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <!-- Static skeleton so something paints before app.js + Firebase (~1 MB) arrive;
-         app.js replaces it on its first render. Mirrors renderLoadingShell(). -->
+    <!-- Ekran pri pokretanju: petrol kao nativni splash (bez bljeska), ikonica i
+         četiri prstena koji se okreću dok stižu app.js i Firebase. app.js ga
+         zadrži dok se podaci ne učitaju, pa ga pusti da se raširi i nestane.
+         Isti markup vraća renderLoadingShell(). -->
     <div id="app">
-      <main class="shell app-main loading-shell" aria-busy="true" aria-label="Učitavanje">
-        <div class="sk-head"><span class="skeleton sk-title"></span><span class="skeleton sk-toggle"></span></div>
-        <span class="skeleton sk-date"></span>
-        <div class="sk-days"><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
-        <div class="sk-hero"><span class="sk-ring"></span><span class="sk-hero-lines"><span></span><span></span><span></span></span></div>
-        <div class="skeleton-card sk-list"><span class="skeleton sk-row"></span><span class="skeleton sk-row"></span><span class="skeleton sk-row"></span></div>
-        <p class="loading-shell-note">Povezujem aplikaciju…</p>
-      </main>
+      <div class="launch" role="status" aria-live="polite" aria-label="Učitavanje">
+        <div class="launch-mark">
+          <svg class="launch-rings" viewBox="0 0 220 220" aria-hidden="true">
+            <circle class="launch-track launch--kcal" cx="110" cy="110" r="104.5"></circle>
+            <circle class="launch-track launch--protein" cx="110" cy="110" r="91.5"></circle>
+            <circle class="launch-track launch--carbs" cx="110" cy="110" r="78.5"></circle>
+            <circle class="launch-track launch--fat" cx="110" cy="110" r="65.5"></circle>
+            <circle class="launch-arc launch--kcal" cx="110" cy="110" r="104.5" style="--c:656.6"></circle>
+            <circle class="launch-arc launch--protein" cx="110" cy="110" r="91.5" style="--c:574.9"></circle>
+            <circle class="launch-arc launch--carbs" cx="110" cy="110" r="78.5" style="--c:493.2"></circle>
+            <circle class="launch-arc launch--fat" cx="110" cy="110" r="65.5" style="--c:411.5"></circle>
+          </svg>
+          <img class="launch-icon" src="./icons/icon.svg" alt="" width="88" height="88" />
+        </div>
+        <div class="launch-word">Fit Tracker</div>
+        <div class="launch-note">Učitavam tvoj dan…</div>
+      </div>
     </div>
     <script src="./data/seed-data.js"></script>
     <script src="./app.js" type="module"></script>

@@ -23738,3 +23738,134 @@ svg.ph {
 @media (prefers-reduced-motion: reduce) {
   .app-main.is-entering .day-card .today-ring-fill { animation: none; }
 }
+
+/* ============================================================
+   2026-12-23 — Ekran pri pokretanju.
+   Ista petrol boja kao nativni splash (#0A4352), pa nema bljeska. Svetlo
+   u uglovima izroni, ikonica iskoči, četiri prstena (boje dnevnog
+   pregleda) kruže dok se podaci učitavaju; na kraju se sve raširi i
+   izbledi preko Danas, čiji se prstenovi upravo crtaju.
+   ============================================================ */
+.launch {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom);
+  background: #0a4352;
+  color: #fff;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.launch::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(45% 35% at 20% 15%, rgba(127, 227, 176, 0.22), transparent 70%),
+    radial-gradient(45% 35% at 85% 90%, rgba(255, 95, 138, 0.16), transparent 70%),
+    radial-gradient(60% 45% at 50% 45%, rgba(124, 200, 255, 0.1), transparent 70%);
+  animation: launch-glow 1s ease-out both, launch-drift 9s ease-in-out 1s infinite alternate;
+}
+.launch-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 220px;
+  height: 220px;
+  margin-top: -40px;
+}
+.launch-rings {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: launch-rings-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
+}
+.launch-rings circle {
+  fill: none;
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+.launch-track.launch--kcal { stroke: rgba(255, 95, 138, 0.16); }
+.launch-track.launch--protein { stroke: rgba(127, 227, 176, 0.15); }
+.launch-track.launch--carbs { stroke: rgba(124, 200, 255, 0.15); }
+.launch-track.launch--fat { stroke: rgba(245, 204, 110, 0.15); }
+.launch-arc {
+  transform-box: fill-box;
+  transform-origin: center;
+  stroke-dasharray: calc(var(--c) * 0.28) var(--c);
+  animation: launch-spin 1.6s linear infinite, launch-breathe 2.4s ease-in-out infinite;
+}
+.launch-arc.launch--kcal { stroke: #ff7d84; filter: drop-shadow(0 0 5px rgba(255, 95, 138, 0.6)); }
+.launch-arc.launch--protein { stroke: #7fe3b0; filter: drop-shadow(0 0 4px rgba(127, 227, 176, 0.55)); animation-duration: 1.9s, 2.7s; animation-delay: -0.3s, -0.5s; }
+.launch-arc.launch--carbs { stroke: #7cc8ff; filter: drop-shadow(0 0 4px rgba(124, 200, 255, 0.55)); animation-duration: 2.2s, 3s; animation-delay: -0.6s, -1s; }
+.launch-arc.launch--fat { stroke: #f5cc6e; filter: drop-shadow(0 0 4px rgba(245, 204, 110, 0.55)); animation-duration: 2.5s, 3.3s; animation-delay: -0.9s, -1.5s; }
+.launch-icon {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  border-radius: 22.5%;
+  box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  animation: launch-icon-in 0.65s cubic-bezier(0.3, 0.7, 0.4, 1.3) both, launch-pulse 2.4s ease-in-out 0.8s infinite;
+}
+.launch-word {
+  position: relative;
+  margin-top: 26px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  animation: launch-text-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.25s both;
+}
+.launch-note {
+  position: relative;
+  margin-top: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.62);
+  animation: launch-text-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.4s both;
+}
+@keyframes launch-glow { from { opacity: 0; } }
+@keyframes launch-drift { to { transform: translate3d(3%, -2%, 0) scale(1.05); } }
+@keyframes launch-rings-in { from { opacity: 0; transform: scale(0.78) rotate(-40deg); } }
+@keyframes launch-spin { to { transform: rotate(360deg); } }
+@keyframes launch-breathe { 50% { stroke-dasharray: calc(var(--c) * 0.46) var(--c); } }
+@keyframes launch-icon-in { from { opacity: 0; transform: scale(0.6); } }
+@keyframes launch-pulse { 50% { transform: scale(1.045); } }
+@keyframes launch-text-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* Izlaz: prstenovi se rašire, ikonica poraste, podloga izbledi. */
+.launch.is-leaving {
+  pointer-events: none;
+  animation: launch-out 0.55s cubic-bezier(0.4, 0, 0.2, 1) 0.05s both;
+}
+.launch.is-leaving .launch-rings {
+  animation: launch-rings-out 0.6s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.launch.is-leaving .launch-icon {
+  animation: launch-icon-out 0.5s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+.launch.is-leaving :is(.launch-word, .launch-note) {
+  animation: launch-fade 0.25s ease both;
+}
+@keyframes launch-out { to { opacity: 0; } }
+@keyframes launch-rings-out { to { opacity: 0; transform: scale(1.9); } }
+@keyframes launch-icon-out { to { opacity: 0; transform: scale(1.35); } }
+@keyframes launch-fade { to { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .launch::before,
+  .launch-rings,
+  .launch-arc,
+  .launch-icon,
+  .launch-word,
+  .launch-note {
+    animation: none !important;
+  }
+}

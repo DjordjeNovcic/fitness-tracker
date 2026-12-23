@@ -5,7 +5,7 @@
   "loggingBehavior": "debug",
   "ios": {
     "contentInset": "never",
-    "backgroundColor": "#F4F5F2",
+    "backgroundColor": "#0A4352",
     "scrollEnabled": true,
     "allowsLinkPreview": false,
     "preferredContentMode": "mobile"
@@ -13,7 +13,7 @@
   "plugins": {
     "SplashScreen": {
       "launchAutoHide": false,
-      "backgroundColor": "#F4F5F2",
+      "backgroundColor": "#0A4352",
       "showSpinner": false
     },
     "Keyboard": {
