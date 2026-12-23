@@ -11203,6 +11203,12 @@ function renderInfoIcon() {
   return phIcon("info", "bold");
 }
 
+// Samo „i“ (bez kruga): za okruglo dugme, gde bi krug u krugu izgledao
+// pomereno. Crtano u sredini 24×24 polja.
+function renderInfoGlyph() {
+  return '<svg class="info-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="12" cy="6.6" r="1.75"/><rect x="10.55" y="10" width="2.9" height="8.6" rx="1.45"/></svg>';
+}
+
 function renderRestIcon() {
   return phIcon("timer", "bold", "training-rest-icon");
 }
@@ -13721,28 +13727,63 @@ function getDayRingFacts(entries, totals, calorieGoal, extraEaten = null, diary 
   };
 }
 
-// Dnevni pregled (Fit Tracker 2.0, faza 2): prsten od 110 px sa preostalim
-// kcal, desno pojedeno i u planu, ispod tri makroa. Na telefonu je to jedna
-// petrol kartica; na desktopu dve kartice jedna pored druge (kalorije |
-// makroi). Pregled je dovoljno nizak da više nema sklapanja.
+// Dnevni pregled: četiri koncentrična prstena kao u Fitness-u na iPhone-u.
+// Spolja kalorije (topli gradijent, bledi luk = ostatak plana), pa proteini,
+// ugljeni hidrati i masti u bojama makroa. Desno veliki broj (preostalo) i
+// makroi sa tačkom u boji prstena; ispod tri broja: pojedeno, u planu, cilj.
 function renderTodaySummary({ calorieGoal, ringFacts, plannedKcal, trainingBurn, netCalories }) {
   const diary = isSelectedDayLoggable();
   const intake = ringFacts.intake;
-  const radius = 52;
-  const circumference = 2 * Math.PI * radius;
-  const dash = (fraction) => `stroke-dasharray:${circumference.toFixed(1)};stroke-dashoffset:${(circumference * (1 - fraction)).toFixed(1)};`;
-  const stat = (label, value, extraClass = "") =>
-    `<div class="today-stat${extraClass}"><span class="today-stat-label">${label}</span><span class="today-stat-value">${value}<span class="today-stat-unit"> kcal</span></span></div>`;
   const macros = [
-    { short: "P", label: "Proteini", key: "protein", goal: store.goals.protein, kind: "target" },
-    { short: "UH", label: "Ugljeni hidrati", key: "carbs", goal: store.goals.carbs, kind: "limit" },
-    { short: "M", label: "Masti", key: "fat", goal: store.goals.fat, kind: "limit" },
+    { label: "Proteini", key: "protein", goal: toNumber(store.goals.protein), kind: "target" },
+    { label: "UH", key: "carbs", goal: toNumber(store.goals.carbs), kind: "limit" },
+    { label: "Masti", key: "fat", goal: toNumber(store.goals.fat), kind: "limit" },
   ];
-  // Na danu-dnevniku: pojedeno i u planu (cilj samo na desktopu, na telefonu
-  // ga već kaže prsten). Budući dan nema „pojedeno“: u planu i cilj.
+  const clamp = (value) => Math.min(1, Math.max(0, value));
+  const rings = [
+    // Bez „duha“ plana na prstenu: „U planu“ je broj ispod, a dva luka iste
+    // boje su se čitala kao jedan mutan.
+    { key: "kcal", fraction: calorieGoal ? ringFacts.fillFraction : 0, ghost: 0 },
+    ...macros.map((macro) => ({ key: macro.key, fraction: macro.goal ? clamp(toNumber(intake[macro.key]) / macro.goal) : 0, ghost: 0 })),
+  ];
+  const stroke = 11.5;
+  const gap = 3.5;
+  const ringSvg = rings
+    .map((ring, index) => {
+      const r = 80 - stroke / 2 - 1 - index * (stroke + gap);
+      const c = 2 * Math.PI * r;
+      const arc = (cls, fraction) =>
+        fraction > 0.004
+          ? `<circle class="${cls}" cx="80" cy="80" r="${r.toFixed(2)}" style="--fh-c:${c.toFixed(1)};stroke-dasharray:${c.toFixed(1)};stroke-dashoffset:${(c * (1 - fraction)).toFixed(1)}"></circle>`
+          : "";
+      return `<circle class="fh-track fh-track--${ring.key}" cx="80" cy="80" r="${r.toFixed(2)}"></circle>${arc(`fh-ghost`, ring.ghost)}${arc(`fh-ring-fill fh-ring-fill--${ring.key}`, ring.fraction)}`;
+    })
+    .join("");
+  const over = calorieGoal > 0 && ringFacts.remaining < 0;
+  const caption = !calorieGoal
+    ? diary
+      ? "kcal pojedeno"
+      : "kcal u planu"
+    : diary
+      ? over
+        ? `kcal preko cilja od ${calorieGoal}`
+        : `kcal preostalo od ${calorieGoal}`
+      : over
+        ? `kcal plan preko cilja`
+        : `kcal slobodno u planu`;
+  const bigValue = calorieGoal ? Math.abs(ringFacts.remaining) : roundValue(intake.kcal, 0);
+  const legend = macros
+    .map(({ label, key, goal, kind }) => {
+      const value = roundValue(toNumber(intake[key]), 0);
+      const state = goal && kind === "limit" && value > goal * 1.1 ? " is-over" : goal && kind === "target" && value >= goal ? " is-done" : "";
+      return `<li class="fh-leg fh-leg--${key}${state}"><span class="fh-dot" aria-hidden="true"></span><span class="fh-leg-label">${label}</span><span class="fh-leg-value"><span class="fh-count">${value}</span><span class="fh-leg-goal">${goal ? ` / ${roundValue(goal, 0)}` : ""} g</span></span></li>`;
+    })
+    .join("");
+  const stat = (label, value, unit = "kcal") =>
+    `<div class="fh-stat"><span class="fh-stat-label">${label}</span><span class="fh-stat-value"><span class="fh-count">${value}</span><span class="fh-stat-unit"> ${unit}</span></span></div>`;
   const stats = calorieGoal
     ? diary
-      ? stat("Pojedeno", roundValue(intake.kcal, 0)) + stat("U planu", plannedKcal) + stat("Cilj", calorieGoal, " today-stat--wide")
+      ? stat("Pojedeno", roundValue(intake.kcal, 0)) + stat("U planu", plannedKcal) + stat("Cilj", calorieGoal)
       : stat("U planu", plannedKcal) + stat("Cilj", calorieGoal)
     : stat(diary ? "Pojedeno" : "U planu", roundValue(intake.kcal, 0));
   const notes = [
@@ -13751,49 +13792,35 @@ function renderTodaySummary({ calorieGoal, ringFacts, plannedKcal, trainingBurn,
       : "",
     diary ? "" : renderPlanWeekAverage(state.selectedWeekTrack),
   ].join("");
+  const aria = `${bigValue} ${caption}. ${macros.map((m) => `${m.label} ${roundValue(toNumber(intake[m.key]), 0)}${m.goal ? ` od ${roundValue(m.goal, 0)}` : ""} grama`).join(", ")}.`;
   return `
-    <section class="today-summary${calorieGoal ? "" : " is-empty"}" aria-labelledby="today-summary-title">
-      <h2 class="sr-only" id="today-summary-title">Dnevni pregled</h2>
-      <div class="today-cal-card">
-        ${
-          calorieGoal
-            ? `<div class="today-ring" data-state="${ringFacts.state}">
-          <svg class="today-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
-            <circle class="today-ring-track" cx="60" cy="60" r="${radius}"></circle>
-            ${ringFacts.ghostFraction > 0 ? `<circle class="today-ring-ghost" cx="60" cy="60" r="${radius}" style="${dash(ringFacts.ghostFraction)}"></circle>` : ""}
-            <circle class="today-ring-fill" cx="60" cy="60" r="${radius}" style="${dash(ringFacts.fillFraction)}"></circle>
+    <section class="fit-hero${over ? " is-over" : ""}${calorieGoal ? "" : " is-empty"}" data-state="${ringFacts.state}" aria-label="Dnevni pregled">
+      <div class="fh-main">
+        <div class="fh-rings" role="img" aria-label="${escapeHtml(aria)}">
+          <svg class="fh-rings-svg" viewBox="0 0 160 160" aria-hidden="true">
+            <defs>
+              <linearGradient id="fh-kcal-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="var(--fh-kcal-a)"></stop>
+                <stop offset="1" stop-color="var(--fh-kcal-b)"></stop>
+              </linearGradient>
+            </defs>
+            <g transform="rotate(-90 80 80)">${ringSvg}</g>
           </svg>
-          <div class="today-ring-center">
-            <strong class="today-ring-value">${Math.abs(ringFacts.remaining)}</strong>
-            <span class="today-ring-label">kcal ${ringFacts.label}${
-              // Na telefonu nema kolone „Cilj“: ispod broja piše od čega se računa.
-              diary && ringFacts.remaining >= 0 ? `<span class="today-ring-goal">od ${calorieGoal}</span>` : ""
-            }</span>
-          </div>
-        </div>`
-            : ""
-        }
-        <div class="today-cal-stats">${stats}</div>
-        ${
-          calorieGoal
-            ? ""
-            : `<div class="today-cal-empty"><span>Postavi kalorijski cilj da pratiš koliko ti je ostalo.</span><button class="today-goal-button" type="button" data-action="switch-tab" data-tab="goals">Postavi cilj</button></div>`
-        }
-        ${notes ? `<div class="today-cal-notes">${notes}</div>` : ""}
+          <span class="fh-rings-core" aria-hidden="true">${phIcon("plan", "fill")}</span>
+        </div>
+        <div class="fh-side">
+          <div class="fh-big"><span class="fh-count">${bigValue}</span></div>
+          <div class="fh-caption"><span class="fh-dot fh-dot--kcal" aria-hidden="true"></span>${caption}</div>
+          <ul class="fh-legend">${legend}</ul>
+        </div>
       </div>
-      <div class="today-macro-card" role="group" aria-label="Makroi">
-        ${macros
-          .map(({ short, label, key, goal, kind }) => {
-            const value = toNumber(intake[key]);
-            return `
-        <div class="today-macro today-macro--${key}">
-          <span class="today-macro-label"><span class="today-macro-short" aria-hidden="true">${short}</span><span class="today-macro-long">${label}</span></span>
-          <span class="today-macro-value">${roundValue(value, 0)}<span class="today-macro-goal">${goal ? ` / ${roundValue(goal, 0)}` : ""} g</span></span>
-          ${renderProgress(value, toNumber(goal), kind)}
-        </div>`;
-          })
-          .join("")}
-      </div>
+      <div class="fh-stats">${stats}</div>
+      ${
+        calorieGoal
+          ? ""
+          : `<div class="fh-empty"><span>Postavi kalorijski cilj da pratiš koliko ti je ostalo.</span><button class="today-goal-button" type="button" data-action="switch-tab" data-tab="goals">Postavi cilj</button></div>`
+      }
+      ${notes ? `<div class="fh-notes">${notes}</div>` : ""}
     </section>`;
 }
 
@@ -20246,7 +20273,7 @@ function renderBodyCompositionSection() {
 function renderHelpNote(body, label = "Kako ovo radi?", inline = false) {
   return `
     <details class="help-note ${inline ? "help-note--inline" : ""}">
-      <summary><span class="help-note-icon" aria-hidden="true">${renderInfoIcon()}</span> ${label}</summary>
+      <summary><span class="help-note-icon" aria-hidden="true">${inline ? renderInfoIcon() : renderInfoGlyph()}</span><span class="help-note-label">${label}</span></summary>
       <div class="help-note-body">${body}</div>
     </details>`;
 }
@@ -21119,7 +21146,7 @@ function countNodeTo(node, from, to, duration) {
 // Ulazak na tab: broj u prstenu (Danas, Trening, Rutina) i makroi broje od 0,
 // u korak sa prstenom koji se puni (CSS ring-fill). Posle faze 2 ovo je
 // gađalo stare klase (.cal-ring-value, .macro-value) i ništa se nije micalo.
-const COUNT_UP_SELECTOR = ".today-ring-value, .today-macro-value, .today-stat-value";
+const COUNT_UP_SELECTOR = ".today-ring-value, .today-macro-value, .today-stat-value, .fit-hero .fh-count";
 function animateRingCountUp() {
   if (prefersReducedMotion()) {
     return;
@@ -21186,7 +21213,7 @@ document.addEventListener("pointerup", (event) => {
 // DOM iznova, pa su prsten, trake i brojevi skakali. Pamtimo stare vrednosti
 // pre rendera i posle ih pustimo da kliznu do novih.
 const VALUE_MOTION = {
-  rings: ".today-ring-fill",
+  rings: ".today-ring-fill, .fh-ring-fill",
   bars: ".app-main .progress > span",
   nums: COUNT_UP_SELECTOR + ", .day-card-stat dd",
 };
