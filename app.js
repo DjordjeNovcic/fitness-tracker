@@ -13987,10 +13987,50 @@ function isMergingMeal(mealLabel) {
   return Boolean(state.mergeMealKey) && state.mergeMealKey === getMealNoteKey(mealLabel);
 }
 
+// Recept dodat kao jedna stavka („Pita sa ovsenim pahuljicama, 1 porcija“):
+// njegovi sastojci preračunati na pojedenu količinu.
+function getRecipeEntryIngredients(entry) {
+  const recipeId = entry?.food?.sourceRecipeId;
+  const recipe = recipeId ? (store.favoriteMeals || []).find((item) => item.id === recipeId) : null;
+  if (!recipe || !(recipe.items || []).length) {
+    return null;
+  }
+  const basis = getRecipeBasisWeight(recipe);
+  const ratio = basis ? toNumber(entry.grams) / basis : 1 / getRecipeServingCount(recipe);
+  return recipe.items.map((item) => {
+    const food = getFoodById(item.foodId) || store.foods.find((candidate) => candidate.name === item.foodName);
+    const grams = roundValue(toNumber(item.grams) * ratio, 0);
+    return {
+      name: String(item.foodName || food?.name || "").replace(/\s*\([^)]*\)/g, "").trim(),
+      food,
+      grams,
+      kcal: food && grams ? roundValue(calculateEntry(food, grams).kcal, 0) : 0,
+    };
+  });
+}
+
+function renderMealIngredientList(rows) {
+  return `<ul class="meal-ingr-list">${rows
+    .map(
+      (row) =>
+        `<li><span class="meal-ingr-name">${escapeHtml(row.name)}</span><span class="meal-ingr-grams">${row.food ? escapeHtml(formatFoodAmount(row.food, row.grams)) : `${row.grams} g`}</span><span class="meal-ingr-kcal">${row.kcal}<span class="num-unit"> kcal</span></span></li>`
+    )
+    .join("")}</ul>`;
+}
+
+function renderMealMacroDots(totals) {
+  return `<div class="meal-ingr-macros"><span class="mm"><span class="mdot mdot--p" aria-hidden="true"></span>P <b>${roundValue(totals.protein, 0)} g</b></span><span class="mm"><span class="mdot mdot--c" aria-hidden="true"></span>UH <b>${roundValue(totals.carbs, 0)} g</b></span><span class="mm"><span class="mdot mdot--f" aria-hidden="true"></span>M <b>${roundValue(totals.fat, 0)} g</b></span></div>`;
+}
+
 function renderMealEntryRow(entry, isReadOnly, { selecting = false } = {}) {
   const selected = selecting && (state.mergeSelection || []).includes(entry.id);
+  const ingredients = selecting ? null : getRecipeEntryIngredients(entry);
+  const ingrOpen = Boolean(ingredients) && (state.expandedRecipeEntries || []).includes(entry.id);
+  const shareText = getEntryRecipeShareText(entry);
+  const swapText = formatSwapEquivalent(getFoodSwap(entry.food), entry.grams);
+  const amountText = `${shareText ? `<span class="meal-entry-share">${escapeHtml(shareText)}</span> · ` : ""}${formatFoodAmount(entry.food, entry.grams)}${swapText ? ` <span class="meal-entry-swap">(${escapeHtml(swapText)})</span>` : ""}`;
   return `
-    <div class="meal-entry ${entry.done ? "is-done" : ""} ${entry.id === state.lastAddedEntryId ? "is-new" : ""} ${entry.id === state.editingEntryId ? "is-editing" : ""} ${selecting ? "is-selectable" : ""} ${selected ? "is-selected" : ""}">
+    <div class="meal-entry ${ingredients ? "meal-entry--recipe" : ""} ${ingrOpen ? "is-ingr-open" : ""} ${entry.done ? "is-done" : ""} ${entry.id === state.lastAddedEntryId ? "is-new" : ""} ${entry.id === state.editingEntryId ? "is-editing" : ""} ${selecting ? "is-selectable" : ""} ${selected ? "is-selected" : ""}">
       <div class="meal-entry-row">
       ${
         selecting
@@ -14004,9 +14044,10 @@ function renderMealEntryRow(entry, isReadOnly, { selecting = false } = {}) {
             ${selecting ? `<span class="meal-entry-check" aria-hidden="true">${selected ? `${phIcon("check", "bold")}` : ""}</span>` : ""}
             <strong>${escapeHtml(entry.foodName)}</strong>
           </div>
+          <span class="meal-entry-sub">${amountText}${ingredients ? ` · recept` : ""}</span>
+          ${ingredients && !ingrOpen ? `<span class="meal-entry-ingr">${escapeHtml(ingredients.map((row) => row.name).filter(Boolean).join(", "))}</span>` : ""}
         </div>
         <div class="meal-entry-stats">
-          <span class="meal-entry-grams">${getEntryRecipeShareText(entry) ? `<span class="meal-entry-share">${escapeHtml(getEntryRecipeShareText(entry))}</span> · ` : ""}${formatFoodAmount(entry.food, entry.grams)}${formatSwapEquivalent(getFoodSwap(entry.food), entry.grams) ? ` <span class="meal-entry-swap">(${escapeHtml(formatSwapEquivalent(getFoodSwap(entry.food), entry.grams))})</span>` : ""}</span>
           <span class="meal-entry-kcal">${roundValue(entry.totals.kcal, 0)}<span class="num-unit"> kcal</span></span>
           <span class="meal-entry-macros">P ${roundValue(entry.totals.protein, 0)} · UH ${roundValue(entry.totals.carbs, 0)} · M ${roundValue(entry.totals.fat, 0)} g</span>
         </div>
@@ -14021,6 +14062,12 @@ function renderMealEntryRow(entry, isReadOnly, { selecting = false } = {}) {
             </div>`
       }
       </div>
+      ${
+        ingredients
+          ? `<button class="meal-ingr-toggle" type="button" data-action="toggle-recipe-entry" data-entry-id="${entry.id}" aria-expanded="${ingrOpen}">${ingrOpen ? "Sakrij sastojke" : `Sastojci (${ingredients.length})`}${phIcon("down", "bold", "meal-ingr-chevron")}</button>
+            ${ingrOpen ? `<div class="meal-ingr-panel">${renderMealIngredientList(ingredients)}${renderMealMacroDots(entry.totals)}</div>` : ""}`
+          : ""
+      }
     </div>
   `;
 }
@@ -14072,12 +14119,11 @@ function renderMealRecipeGroup(group, isReadOnly) {
           <div class="meal-entry-main">
             <div class="meal-entry-title-group">
               <strong>${escapeHtml(group.name)}</strong>
-              <span class="meal-entry-group-badge">recept · ${count} ${srPlural(count, "sastojak", "sastojka", "sastojaka")}</span>
-              ${phIcon("down", "bold", "meal-entry-group-chevron")}
             </div>
+            <span class="meal-entry-sub">${grams ? `${shareText ? `<span class="meal-entry-share">${escapeHtml(shareText)}</span> · ` : ""}${roundValue(grams, 0)} g${swapText ? ` <span class="meal-entry-swap">(${escapeHtml(swapText)})</span>` : ""} · ` : ""}recept · ${count} ${srPlural(count, "sastojak", "sastojka", "sastojaka")}${phIcon("down", "bold", "meal-entry-group-chevron")}</span>
+            ${expanded ? "" : `<span class="meal-entry-ingr">${escapeHtml(group.entries.map((entry) => String(entry.displayName || entry.foodName || "").replace(/\s*\([^)]*\)/g, "").trim()).filter(Boolean).join(", "))}</span>`}
           </div>
           <div class="meal-entry-stats">
-            ${grams ? `<span class="meal-entry-grams">${shareText ? `<span class="meal-entry-share">${escapeHtml(shareText)}</span> · ` : ""}${roundValue(grams, 0)} g${swapText ? ` <span class="meal-entry-swap">(${escapeHtml(swapText)})</span>` : ""}</span>` : ""}
             <span class="meal-entry-kcal">${roundValue(totals.kcal, 0)}<span class="num-unit"> kcal</span></span>
             <span class="meal-entry-macros">P ${formatDecimal(totals.protein, 1)} · UH ${formatDecimal(totals.carbs, 1)} · M ${formatDecimal(totals.fat, 1)} g</span>
           </div>
@@ -24838,6 +24884,19 @@ async function handleDocumentClick(event) {
 
   if (action === "share-progress") {
     shareProgressCard();
+    return;
+  }
+
+  if (action === "toggle-recipe-entry") {
+    const entryId = actionTarget.dataset.entryId;
+    const open = new Set(state.expandedRecipeEntries || []);
+    if (open.has(entryId)) {
+      open.delete(entryId);
+    } else {
+      open.add(entryId);
+    }
+    state.expandedRecipeEntries = [...open];
+    render();
     return;
   }
 

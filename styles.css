@@ -25170,3 +25170,111 @@ body::after {
 :root[data-theme] .plan-meals-section .meal-head-macros { justify-content: flex-start; gap: 4px 14px; }
 :root[data-theme] .plan-meals-section .meal-head-macros .mm { display: inline-flex; align-items: center; white-space: nowrap; }
 :root[data-theme] .plan-meals-section .meal-head-macros b { margin-left: 4px; font-weight: 700; color: var(--ink); }
+
+/* ============================================================
+   2026-12-23 — Obrok: puno ime stavke, količina ispod imena,
+   recept pokazuje sastojke i otvara se na spisak sa gramima.
+   ============================================================ */
+:root[data-theme] .plan-meals-section .meal-entry .meal-entry-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+:root[data-theme] .plan-meals-section .meal-entry > .meal-entry-row .meal-entry-title-group strong,
+:root[data-theme] .plan-meals-section .meal-entry-group > .meal-entry-row .meal-entry-title-group strong {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  text-overflow: clip;
+  line-height: 1.25;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: var(--fs-15, 0.9375rem);
+  font-weight: 600;
+  text-align: left;
+}
+:root[data-theme] .plan-meals-section .meal-entry-sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 4px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+:root[data-theme] .plan-meals-section .meal-entry-sub .meal-entry-share { color: var(--ink); font-weight: 700; }
+:root[data-theme] .plan-meals-section .meal-entry-sub .meal-entry-group-chevron { width: 13px; height: 13px; margin-left: 2px; }
+:root[data-theme] .plan-meals-section .meal-entry-ingr {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--muted);
+  text-align: left;
+}
+:root[data-theme] .plan-meals-section .meal-entry .meal-entry-stats { align-self: center; }
+:root[data-theme] .plan-meals-section .meal-entry-group-items {
+  margin: 6px 0 4px var(--meal-entry-indent, 0px);
+}
+/* Dugme „Sastojci (5)“ i panel ispod recepta-stavke. */
+:root[data-theme] .plan-meals-section .meal-ingr-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  margin: -4px 0 2px var(--meal-entry-indent, 0px);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-ink, var(--accent));
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+:root[data-theme] .plan-meals-section .meal-ingr-toggle:active { transform: scale(0.96); }
+.meal-ingr-chevron { width: 13px; height: 13px; transition: transform 0.2s ease; }
+.meal-entry.is-ingr-open .meal-ingr-chevron { transform: rotate(180deg); }
+:root[data-theme] .plan-meals-section .meal-ingr-panel {
+  margin: 4px 0 10px var(--meal-entry-indent, 0px);
+  padding: 8px 12px 10px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  animation: ft-card-in 0.22s ease both;
+}
+.meal-ingr-list { margin: 0; padding: 0; list-style: none; }
+.meal-ingr-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.meal-ingr-list li:last-child { border-bottom: 0; }
+.meal-ingr-name { min-width: 0; overflow-wrap: anywhere; }
+.meal-ingr-grams { color: var(--muted); white-space: nowrap; }
+.meal-ingr-kcal { min-width: 64px; text-align: right; font-weight: 700; white-space: nowrap; }
+.meal-ingr-kcal .num-unit { font-weight: 500; color: var(--muted); }
+.meal-ingr-macros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.meal-ingr-macros .mm { display: inline-flex; align-items: center; white-space: nowrap; }
+.meal-ingr-macros b { margin-left: 4px; color: var(--ink); }
