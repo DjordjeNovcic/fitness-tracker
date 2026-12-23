@@ -86,6 +86,24 @@ jobs:
           ruby ios/ci/ensure-capability.rb "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$RUNNER_TEMP/keys/AuthKey.p8" \
             "$(node -p "require('./capacitor.config.json').appId").FitWidget" NONE
 
+      # Apple Watch aplikacija (com.….watchkitapp) ima svoj App ID.
+      - name: Watch App ID
+        env:
+          CREATE_BUNDLE_NAME: Fit Tracker Watch
+        run: |
+          ruby ios/ci/ensure-capability.rb "$ASC_KEY_ID" "$ASC_ISSUER_ID" "$RUNNER_TEMP/keys/AuthKey.p8" \
+            "$(node -p "require('./capacitor.config.json').appId").watchkitapp" NONE
+
+      # watchOS SDK nije uvek instaliran uz Xcode na serveru.
+      - name: watchOS platforma
+        run: |
+          if xcodebuild -showsdks | grep -q watchos; then
+            xcodebuild -showsdks | grep watchos
+          else
+            xcodebuild -downloadPlatform watchOS
+            xcodebuild -showsdks | grep watchos
+          fi
+
       - name: Archive
         run: |
           xcodebuild archive \
@@ -121,6 +139,12 @@ jobs:
             for APPEX in "$APP"/PlugIns/*.appex; do
               codesign --force --sign - --entitlements "$RUNNER_TEMP/FitWidget.entitlements" "$APPEX"
               codesign -d --entitlements - "$APPEX"
+            done
+          fi
+          if [ -d "$APP/Watch" ]; then
+            for WATCHAPP in "$APP"/Watch/*.app; do
+              codesign --force --sign - "$WATCHAPP"
+              codesign -dv "$WATCHAPP"
             done
           fi
           codesign --force --sign - --entitlements "$RUNNER_TEMP/App.entitlements" "$APP"

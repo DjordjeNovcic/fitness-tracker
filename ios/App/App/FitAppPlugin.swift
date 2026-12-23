@@ -1,4 +1,5 @@
 import Foundation
+import WatchConnectivity
 import UIKit
 import LocalAuthentication
 import WidgetKit
@@ -105,6 +106,7 @@ public class FitAppPlugin: CAPPlugin, CAPBridgedPlugin {
         snapshot.waterMl = (call.getInt("waterMl") ?? 0) + pending
         let saved = FitSharedStore.save(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
+        FitWatchLink.shared.send(snapshot)
         call.resolve(["saved": saved])
     }
 
@@ -192,5 +194,88 @@ public class FitAppPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
         }
+    }
+}
+
+
+/// Veza sa Apple Watch-om. Telefon šalje poslednji snimak „Danas“
+/// (applicationContext: sat uvek ima najnovije, i kad nije bio u dometu).
+/// Sat šalje radnje („water-250“, „meal-done|datum|obrok“) koje idu istim
+/// putem kao dugmad na widgetu: u snimak, pa ih app upiše pri otvaranju.
+final class FitWatchLink: NSObject, WCSessionDelegate {
+    static let shared = FitWatchLink()
+    private var pending: FitWidgetSnapshot?
+
+    func start() {
+        guard WCSession.isSupported() else { return }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+    }
+
+    func send(_ snapshot: FitWidgetSnapshot) {
+        guard WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated else {
+            pending = snapshot
+            return
+        }
+        guard session.isPaired, session.isWatchAppInstalled,
+              let data = try? JSONEncoder().encode(snapshot) else { return }
+        try? session.updateApplicationContext(["snapshot": data, "sentAt": Date().timeIntervalSince1970])
+    }
+
+    private func handle(_ payload: [String: Any]) {
+        guard let action = payload["action"] as? String else { return }
+        DispatchQueue.main.async {
+            var snapshot = (FitSharedStore.load() ?? FitWidgetSnapshot(date: FitWidgetSnapshot.todayKey)).forToday()
+            if action == "water-250" {
+                snapshot.waterMl += 250
+                snapshot.pendingWaterMl += 250
+            } else if action.hasPrefix("meal-done|") {
+                if !snapshot.pendingMealsDone.contains(action) {
+                    snapshot.pendingMealsDone.append(action)
+                }
+                if action.hasSuffix("|\(snapshot.nextMealKey)") {
+                    snapshot.nextMeal = ""
+                    snapshot.nextMealTime = ""
+                    snapshot.nextMealKey = ""
+                }
+            } else {
+                return
+            }
+            FitSharedStore.save(snapshot)
+            WidgetCenter.shared.reloadAllTimelines()
+            self.send(snapshot)
+            // Ako je app otvorena, JS odmah pokupi (takePendingActions).
+            NotificationCenter.default.post(name: FitActionQueue.notification, object: nil)
+        }
+    }
+
+    // MARK: WCSessionDelegate
+
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        if let snapshot = pending {
+            pending = nil
+            DispatchQueue.main.async { self.send(snapshot) }
+        }
+    }
+
+    func sessionDidBecomeInactive(_ session: WCSession) {}
+
+    func sessionDidDeactivate(_ session: WCSession) {
+        WCSession.default.activate()
+    }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        handle(message)
+    }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        handle(message)
+        replyHandler(["ok": true])
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        handle(userInfo)
     }
 }

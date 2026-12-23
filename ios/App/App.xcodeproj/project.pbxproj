@@ -24,6 +24,10 @@
 		A1F0C0012F00000200000007 /* FitShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000200000005 /* FitShared.swift */; };
 		A1F0C0012F00000200000008 /* FitShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000200000005 /* FitShared.swift */; };
 		A1F0C0012F00000200000009 /* FitWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000200000001 /* FitWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1F0C0012F00000300000005 /* FitWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000300000002 /* FitWatchApp.swift */; };
+		A1F0C0012F00000300000006 /* FitShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000200000005 /* FitShared.swift */; };
+		A1F0C0012F00000300000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000300000004 /* Assets.xcassets */; };
+		A1F0C0012F00000300000008 /* FitWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A1F0C0012F00000300000001 /* FitWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,6 +37,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = A1F0C0012F0000020000000C;
 			remoteInfo = FitWidget;
+		};
+		A1F0C0012F0000030000000F /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 504EC2FC1FED79650016851F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1F0C0012F0000030000000A;
+			remoteInfo = FitWatch;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -46,6 +57,17 @@
 				A1F0C0012F00000200000009 /* FitWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1F0C0012F0000030000000E /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				A1F0C0012F00000300000008 /* FitWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -72,6 +94,10 @@
 		A1F0C0012F00000200000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1F0C0012F00000200000004 /* FitWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = FitWidget.entitlements; sourceTree = "<group>"; };
 		A1F0C0012F00000200000005 /* FitShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitShared.swift; sourceTree = "<group>"; };
+		A1F0C0012F00000300000001 /* FitWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FitWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1F0C0012F00000300000002 /* FitWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FitWatchApp.swift; sourceTree = "<group>"; };
+		A1F0C0012F00000300000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1F0C0012F00000300000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -90,6 +116,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1F0C0012F0000030000000C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -100,6 +133,7 @@
 				504EC3061FED79650016851F /* App */,
 				A1F0C0012F0000020000000B /* Shared */,
 				A1F0C0012F0000020000000A /* FitWidget */,
+				A1F0C0012F00000300000009 /* FitWatch */,
 				504EC3051FED79650016851F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -109,6 +143,7 @@
 			children = (
 				504EC3041FED79650016851F /* App.app */,
 				A1F0C0012F00000200000001 /* FitWidget.appex */,
+				A1F0C0012F00000300000001 /* FitWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -152,6 +187,16 @@
 			path = Shared;
 			sourceTree = "<group>";
 		};
+		A1F0C0012F00000300000009 /* FitWatch */ = {
+			isa = PBXGroup;
+			children = (
+				A1F0C0012F00000300000002 /* FitWatchApp.swift */,
+				A1F0C0012F00000300000004 /* Assets.xcassets */,
+				A1F0C0012F00000300000003 /* Info.plist */,
+			);
+			path = FitWatch;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -163,11 +208,13 @@
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
 				A1F0C0012F00000200000010 /* Embed Foundation Extensions */,
+				A1F0C0012F0000030000000E /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				A1F0C0012F00000200000012 /* PBXTargetDependency */,
+				A1F0C0012F00000300000010 /* PBXTargetDependency */,
 			);
 			name = App;
 			packageProductDependencies = (
@@ -194,6 +241,23 @@
 			productReference = A1F0C0012F00000200000001 /* FitWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		A1F0C0012F0000030000000A /* FitWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1F0C0012F00000300000011 /* Build configuration list for PBXNativeTarget "FitWatch" */;
+			buildPhases = (
+				A1F0C0012F0000030000000B /* Sources */,
+				A1F0C0012F0000030000000C /* Frameworks */,
+				A1F0C0012F0000030000000D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FitWatch;
+			productName = FitWatch;
+			productReference = A1F0C0012F00000300000001 /* FitWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -216,6 +280,9 @@
 					A1F0C0012F0000020000000C = {
 						CreatedOnToolsVersion = 16.0;
 					};
+					A1F0C0012F0000030000000A = {
+						CreatedOnToolsVersion = 16.0;
+					};
 				};
 			};
 			buildConfigurationList = 504EC2FF1FED79650016851F /* Build configuration list for PBXProject "App" */;
@@ -236,6 +303,7 @@
 			targets = (
 				504EC3031FED79650016851F /* App */,
 				A1F0C0012F0000020000000C /* FitWidget */,
+				A1F0C0012F0000030000000A /* FitWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -258,6 +326,14 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1F0C0012F0000030000000D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1F0C0012F00000300000007 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -287,6 +363,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1F0C0012F0000030000000B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1F0C0012F00000300000005 /* FitWatchApp.swift in Sources */,
+				A1F0C0012F00000300000006 /* FitShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -294,6 +379,11 @@
 			isa = PBXTargetDependency;
 			target = A1F0C0012F0000020000000C /* FitWidget */;
 			targetProxy = A1F0C0012F00000200000011 /* PBXContainerItemProxy */;
+		};
+		A1F0C0012F00000300000010 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1F0C0012F0000030000000A /* FitWatch */;
+			targetProxy = A1F0C0012F0000030000000F /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -520,6 +610,54 @@
 			};
 			name = Release;
 		};
+		A1F0C0012F00000300000012 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = FitWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.djordjenovcic.fittracker.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		A1F0C0012F00000300000013 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = FitWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.djordjenovcic.fittracker.watchkitapp;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -546,6 +684,15 @@
 			buildConfigurations = (
 				A1F0C0012F00000200000014 /* Debug */,
 				A1F0C0012F00000200000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1F0C0012F00000300000011 /* Build configuration list for PBXNativeTarget "FitWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1F0C0012F00000300000012 /* Debug */,
+				A1F0C0012F00000300000013 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

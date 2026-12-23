@@ -1,6 +1,6 @@
 import Foundation
 import Security
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && os(iOS)
 import ActivityKit
 #endif
 
@@ -159,7 +159,7 @@ enum FitSharedStore {
     }
 }
 
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && os(iOS)
 /// Tajmer odmora između serija: Live Activity na zaključanom ekranu i u
 /// Dynamic Island-u. Odbrojavanje crta sam sistem (Text(timerInterval:)).
 @available(iOS 16.1, *)

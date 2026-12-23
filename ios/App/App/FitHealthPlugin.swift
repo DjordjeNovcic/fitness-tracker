@@ -521,6 +521,8 @@ final class FitHealthBackground {
             if let value = newBurn { snapshot.burnKcal = value }
             FitSharedStore.save(snapshot)
             WidgetCenter.shared.reloadAllTimelines()
+            let forWatch = snapshot
+            DispatchQueue.main.async { FitWatchLink.shared.send(forWatch) }
             done()
         }
     }

@@ -10,6 +10,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Zdravlje u pozadini: upiti moraju da se postave odmah pri
         // pokretanju, i kad iOS probudi aplikaciju zbog novih podataka.
         FitHealthBackground.shared.start()
+        // Apple Watch: snimak „Danas“ ka satu i radnje sa sata.
+        FitWatchLink.shared.start()
         return true
     }
 

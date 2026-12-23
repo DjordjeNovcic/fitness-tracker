@@ -186,3 +186,17 @@ Safari → Develop → [telefon/simulator] daje konzolu web dela.
 ## Sledeće (nativno)
 
 - Interaktivni widget za obroke („Pojedeno“ bez otvaranja aplikacije).
+
+## Apple Watch
+
+Aplikacija za sat (`ios/App/FitWatch`, SwiftUI, watchOS 10+) ide uz iPhone
+aplikaciju i instalira se sa nje (Watch app na telefonu → Dostupne
+aplikacije → Fit Tracker → Instaliraj).
+
+- Telefon šalje snimak „Danas“ (isti kao za widget) preko WatchConnectivity
+  (`FitWatchLink` u `FitAppPlugin.swift`); sat čuva poslednji.
+- Tri strane (prevlačenje gore/dole): kalorije i proteini, voda (+250 ml),
+  sledeći obrok („Pojedeno“).
+- Radnje sa sata idu istim putem kao dugmad na widgetu (`pendingWaterMl`,
+  `pendingMealsDone`), pa ih aplikacija upiše pri sledećem otvaranju.
+- CI pravi App ID `….watchkitapp` i po potrebi skida watchOS platformu.
