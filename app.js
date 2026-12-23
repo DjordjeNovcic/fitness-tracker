@@ -11363,6 +11363,22 @@ function renderAuthShell() {
   `;
 }
 
+// Visina statusne trake (sat, baterija) na telefonu: WebView crta i ispod
+// nje, pa se lepljive trake lepe tek ispod. U pregledaču je 0.
+let safeAreaTopCache = null;
+function getSafeAreaTop() {
+  if (safeAreaTopCache != null) return safeAreaTopCache;
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;padding-top:var(--ft-sat, env(safe-area-inset-top, 0px));";
+  document.body.appendChild(probe);
+  safeAreaTopCache = parseFloat(getComputedStyle(probe).paddingTop) || 0;
+  probe.remove();
+  return safeAreaTopCache;
+}
+window.addEventListener("orientationchange", () => {
+  safeAreaTopCache = null;
+});
+
 function syncPlanHeroStickyTop() {
   const hero = document.querySelector(".day-block > .hero--plan");
   const picker = hero?.querySelector(".hero-day-picker");
@@ -11372,7 +11388,8 @@ function syncPlanHeroStickyTop() {
   // offsetTop je u odnosu na sam blok (lepljiv = pozicioniran). Kad je blok
   // zalepljen, iznad dana ostaje 16px petrol boje: iOS zamućuje ~20px ispod
   // statusne trake, pa dani ne smeju da budu skroz gore.
-  const top = `${-Math.max(0, picker.offsetTop - 16)}px`;
+  const sat = getSafeAreaTop();
+  const top = sat > 0 ? `${Math.round(sat + 6 - picker.offsetTop)}px` : `${-Math.max(0, picker.offsetTop - 16)}px`;
   if (hero.style.top !== top) {
     hero.style.top = top;
   }
@@ -11406,7 +11423,7 @@ function updateHeroScrollState() {
     // Trening/Rutina: the petrol day bar squares its top corners once it is
     // stuck to the top edge (CSS can't tell stuck from not).
     const subBar = document.querySelector(".hero--sub");
-    body.classList.toggle("daybar-stuck", Boolean(subBar) && y > 0 && subBar.getBoundingClientRect().top <= 0.5);
+    body.classList.toggle("daybar-stuck", Boolean(subBar) && y > 0 && subBar.getBoundingClientRect().top <= getSafeAreaTop() + 0.5);
 
     // The (non-interactive) workspace header shows ONLY at the very top of
     // the page. Once scrolled away it stays hidden — it does not reappear on
@@ -16139,77 +16156,99 @@ const WEEK_VOLUME_LEVELS = [
 
 function renderTrainingWeekMap(weeklyTrainingPlan) {
   const isCurrentWeek = state.selectedWeekTrack === getCurrentWeekTrack();
-  const planned = {};
-  const done = {};
-  weeklyTrainingPlan.forEach((day) => {
-    day.templates.forEach((template) => {
-      (template.exercises || []).forEach((exercise) => {
-        const group = getExerciseGroupId(exercise);
-        if (!group) {
-          return;
-        }
-        const sets = getExerciseDose(exercise).sets || DEFAULT_CUSTOM_EXERCISE_DOSE.sets;
-        planned[group] = (planned[group] || 0) + sets;
-        if (isCurrentWeek && isTrainingExerciseCompleted(day.weekday, template.id, exercise.id)) {
-          done[group] = (done[group] || 0) + sets;
-        }
+  // Filter: cela nedelja ili samo izabrani dan (pamti se na uređaju).
+  const scope = store.ui?.trainingMapScope === "day" ? "day" : "week";
+  const collect = (days) => {
+    const planned = {};
+    const done = {};
+    days.forEach((day) => {
+      day.templates.forEach((template) => {
+        (template.exercises || []).forEach((exercise) => {
+          const group = getExerciseGroupId(exercise);
+          if (!group) return;
+          const sets = getExerciseDose(exercise).sets || DEFAULT_CUSTOM_EXERCISE_DOSE.sets;
+          planned[group] = (planned[group] || 0) + sets;
+          if (isCurrentWeek && isTrainingExerciseCompleted(day.weekday, template.id, exercise.id)) {
+            done[group] = (done[group] || 0) + sets;
+          }
+        });
       });
     });
-  });
-  const plannedGroups = EXERCISE_GROUPS.filter((group) => planned[group.id]);
-  if (!plannedGroups.length) {
+    return { planned, done };
+  };
+  const week = collect(weeklyTrainingPlan);
+  if (!EXERCISE_GROUPS.some((group) => week.planned[group.id])) {
     return "";
   }
+  const { planned, done } =
+    scope === "day" ? collect(weeklyTrainingPlan.filter((day) => day.weekday === state.selectedWeekday)) : week;
+  const plannedGroups = EXERCISE_GROUPS.filter((group) => planned[group.id]).sort((a, b) => planned[b.id] - planned[a.id]);
   const levelFor = (sets) => WEEK_VOLUME_LEVELS.find((level) => sets >= level.min);
   const groupStates = {};
   plannedGroups.forEach((group) => {
     groupStates[group.id] = levelFor(planned[group.id]).state;
   });
-  const missing = EXERCISE_GROUPS.filter((group) => !planned[group.id]).map((group) => group.label);
-  // Sklopljena po defaultu (~300px); stanje se pamti na uređaju.
+  const missing = EXERCISE_GROUPS.filter((group) => !planned[group.id]);
   const isOpen = Boolean(store.ui && store.ui.trainingMapOpen);
-  const totalPlanned = plannedGroups.reduce((sum, group) => sum + planned[group.id], 0);
-  const totalDone = plannedGroups.reduce((sum, group) => sum + (done[group.id] || 0), 0);
+  const weekGroups = EXERCISE_GROUPS.filter((group) => week.planned[group.id]);
+  const weekPlanned = weekGroups.reduce((sum, group) => sum + week.planned[group.id], 0);
+  const weekDone = weekGroups.reduce((sum, group) => sum + (week.done[group.id] || 0), 0);
   const toggle = `
     <button class="training-map-toggle" type="button" data-action="toggle-training-map" aria-expanded="${isOpen}">
       <span class="training-map-toggle-title">Mapa tela</span>
-      <span class="training-map-toggle-meta">${plannedGroups.length} ${srPlural(plannedGroups.length, "grupa", "grupe", "grupa")} · ${
-        isCurrentWeek ? `${totalDone}/${totalPlanned}` : totalPlanned
-      } ${srPlural(totalPlanned, "serija", "serije", "serija")}</span>
+      <span class="training-map-toggle-meta">${weekGroups.length} ${srPlural(weekGroups.length, "grupa", "grupe", "grupa")} · ${
+        isCurrentWeek ? `${weekDone}/${weekPlanned}` : weekPlanned
+      } ${srPlural(weekPlanned, "serija", "serije", "serija")}</span>
       <span class="training-map-toggle-icon" aria-hidden="true">${renderChevronIcon(isOpen)}</span>
     </button>`;
   if (!isOpen) {
     return toggle;
   }
-
+  const dayLabel = weekdayLabel(state.selectedWeekday);
+  const rows = plannedGroups
+    .map((group) => {
+      const sets = planned[group.id];
+      const doneSets = Math.min(sets, done[group.id] || 0);
+      const pct = isCurrentWeek ? Math.round((doneSets / sets) * 100) : 0;
+      const count = isCurrentWeek ? `${doneSets}/${sets}` : String(sets);
+      return `
+        <li>
+          <button class="tmap-row" type="button" data-action="open-muscle-sheet" data-group="${group.id}" aria-label="${escapeHtml(group.label)}: ${
+            isCurrentWeek ? `${doneSets} od ${sets}` : sets
+          } ${srPlural(sets, "serija", "serije", "serija")}. Otvori vežbe.">
+            <span class="body-map-swatch tmap-swatch" data-state="${groupStates[group.id]}" aria-hidden="true"></span>
+            <span class="tmap-row-main">
+              <span class="tmap-row-top"><strong>${escapeHtml(group.label)}</strong><span class="tmap-row-count">${count} <small>${srPlural(sets, "serija", "serije", "serija")}</small></span></span>
+              ${isCurrentWeek ? `<span class="tmap-bar" aria-hidden="true"><span style="width:${pct}%"></span></span>` : ""}
+            </span>
+            <span class="tmap-row-chevron" aria-hidden="true">${renderActionIcon("chevron-right")}</span>
+          </button>
+        </li>`;
+    })
+    .join("");
   return `${toggle}
-    <p class="training-week-map-hint">Tapni mišić za vežbe koje ga rade.</p>
-    <div class="training-week-map">
-      ${renderBodyMap({ groupStates, action: "open-muscle-sheet" })}
-      <div class="training-week-map-key">
-        <ul class="training-week-volume">
-          ${plannedGroups
-            .map((group) => {
-              const sets = planned[group.id];
-              const count = isCurrentWeek ? `${done[group.id] || 0}/${sets}` : String(sets);
-              return `
-            <li>
-              <span class="body-map-swatch" data-state="${groupStates[group.id]}" aria-hidden="true"></span>
-              <button class="training-week-volume-name" type="button" data-action="open-muscle-sheet" data-group="${group.id}">${group.label}</button>
-              <span class="training-week-volume-sets" aria-label="${
-                isCurrentWeek ? `${done[group.id] || 0} od ${sets} ${srPlural(sets, "serije", "serije", "serija")} odrađeno` : `${sets} ${srPlural(sets, "serija", "serije", "serija")}`
-              }">${count}</span>
-            </li>`;
-            })
-            .join("")}
-        </ul>
-        <p class="training-week-volume-scale">${isCurrentWeek ? "Serija: urađeno / plan" : "Serija nedeljno"}</p>
-        <p class="training-week-volume-scale training-week-volume-levels">${[...WEEK_VOLUME_LEVELS]
-          .reverse()
-          .map((level) => `<span><span class="body-map-swatch" data-state="${level.state}" aria-hidden="true"></span>${level.label}</span>`)
-          .join("")}</p>
-        ${missing.length ? `<p class="training-week-volume-missing"><strong>Bez vežbi:</strong> ${missing.join(", ")}</p>` : ""}
+    <div class="tmap">
+      <div class="tmap-scope" role="group" aria-label="Šta mapa prikazuje">
+        <button type="button" class="tmap-scope-btn ${scope === "week" ? "is-active" : ""}" aria-pressed="${scope === "week"}" data-action="set-training-map-scope" data-scope="week">Cela nedelja</button>
+        <button type="button" class="tmap-scope-btn ${scope === "day" ? "is-active" : ""}" aria-pressed="${scope === "day"}" data-action="set-training-map-scope" data-scope="day">${escapeHtml(dayLabel)}</button>
       </div>
+      ${renderBodyMap({ groupStates, action: "open-muscle-sheet", className: "tmap-body" })}
+      <p class="tmap-legend">${[...WEEK_VOLUME_LEVELS]
+        .reverse()
+        .map((level) => `<span><span class="body-map-swatch" data-state="${level.state}" aria-hidden="true"></span>${level.label}</span>`)
+        .join("")}<span class="tmap-legend-unit">serija ${scope === "day" ? "za dan" : "nedeljno"}</span></p>
+      ${
+        rows
+          ? `<ul class="tmap-list">${rows}</ul>`
+          : `<p class="tmap-empty">${escapeHtml(dayLabel)} nema vežbi u planu. Prebaci na „Cela nedelja“ ili tapni deo tela.</p>`
+      }
+      ${
+        missing.length
+          ? `<div class="tmap-missing"><span>Bez vežbi${scope === "day" ? " tog dana" : ""}:</span>${missing
+              .map((group) => `<button type="button" class="tmap-missing-chip" data-action="open-muscle-sheet" data-group="${group.id}">${renderActionIcon("add")}${escapeHtml(group.label)}</button>`)
+              .join("")}</div>`
+          : ""
+      }
     </div>`;
 }
 
@@ -26491,6 +26530,15 @@ async function handleDocumentClick(event) {
       tone: "success",
       duration: 2400,
     });
+    return;
+  }
+
+  if (action === "set-training-map-scope") {
+    store.ui = store.ui || {};
+    store.ui.trainingMapScope = actionTarget.dataset.scope === "day" ? "day" : "week";
+    nativeHaptic("selection");
+    persist();
+    render();
     return;
   }
 

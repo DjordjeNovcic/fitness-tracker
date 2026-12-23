@@ -24822,3 +24822,203 @@ svg.ph {
 .groups-inline-form { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .groups-inline-row { min-width: 0; }
 :root[data-theme] .groups-inline-row input { width: 100%; min-width: 0; }
+
+/* ============================================================
+   2026-12-23 — Statusna traka (sat, baterija) na telefonu.
+   WebView crta i ispod nje: zalepljene trake sa danima su ulazile ispod
+   sata. Iza statusne trake je sada pozadina stranice, a trake se lepe
+   tik ispod nje. --ft-sat služi i za probu u pregledaču.
+   ============================================================ */
+:root { --ft-sat: env(safe-area-inset-top, 0px); }
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--ft-sat);
+  background: var(--bg);
+  z-index: 45;
+  pointer-events: none;
+}
+:root[data-theme] .app-main .hero--sub,
+:root[data-theme] .app-main .hero--plan.hero--sub {
+  top: var(--ft-sat);
+}
+
+/* ============================================================
+   2026-12-23 — Mapa tela na Treningu: filter, velike figure,
+   mišići kao veliki redovi (cela širina je tap meta).
+   ============================================================ */
+.tmap {
+  display: grid;
+  gap: 14px;
+  margin-top: 10px;
+}
+.tmap-scope {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+:root[data-theme="dark"] .tmap-scope { background: rgba(255, 255, 255, 0.06); }
+.tmap-scope-btn {
+  min-height: 38px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: color-mix(in srgb, var(--ink) 74%, transparent);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+.tmap-scope-btn:active { transform: scale(0.96); }
+.tmap-scope-btn.is-active {
+  background: var(--surface-strong, #fff);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 10px -6px rgba(0, 0, 0, 0.25);
+}
+:root[data-theme="dark"] .tmap-scope-btn { color: rgba(244, 239, 230, 0.75); }
+:root[data-theme="dark"] .tmap-scope-btn.is-active { background: rgba(255, 255, 255, 0.14); color: #fff; }
+
+:root[data-theme] .tmap .body-map.tmap-body {
+  gap: 8px;
+  width: 100%;
+  max-width: 360px;
+  justify-self: center;
+  padding: 14px 10px 6px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+:root[data-theme="dark"] .tmap .body-map.tmap-body { background: rgba(255, 255, 255, 0.035); }
+:root[data-theme] .tmap .body-map-view svg { max-height: 250px; }
+:root[data-theme] .tmap .body-map-view figcaption { font-size: 0.75rem; font-weight: 600; }
+:root[data-theme] .tmap .body-map.is-interactive .body-map-group path { transition: fill 0.2s ease, opacity 0.2s ease; }
+
+.tmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 14px;
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.tmap-legend > span { display: inline-flex; align-items: center; gap: 5px; }
+.tmap-legend-unit { opacity: 0.85; }
+
+.tmap-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tmap-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 10px 10px 14px;
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ink) 4.5%, transparent);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.15s ease;
+}
+:root[data-theme="dark"] .tmap-row { background: rgba(255, 255, 255, 0.055); }
+.tmap-row:active { transform: scale(0.985); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+@media (hover: hover) { .tmap-row:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); } }
+.tmap-swatch { width: 14px; height: 14px; border-radius: 5px; }
+.tmap-row-main { display: grid; gap: 7px; min-width: 0; }
+.tmap-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.tmap-row-top strong { font-size: 1rem; font-weight: 700; }
+.tmap-row-count {
+  font-size: 0.9375rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tmap-row-count small { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.tmap-bar {
+  display: block;
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  overflow: hidden;
+}
+:root[data-theme="dark"] .tmap-bar { background: rgba(255, 255, 255, 0.1); }
+.tmap-bar > span {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tmap-row-chevron { color: var(--muted); display: inline-flex; }
+.tmap-row-chevron svg { width: 16px; height: 16px; }
+.tmap-empty { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.45; }
+.tmap-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.tmap-missing > span { margin-right: 2px; }
+.tmap-missing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 0 12px 0 9px;
+  border: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  transition: transform 0.15s ease, background-color 0.18s ease;
+}
+.tmap-missing-chip:active { transform: scale(0.95); }
+.tmap-missing-chip .button-icon svg { width: 13px; height: 13px; }
+:root[data-theme="dark"] .tmap-missing-chip { border-color: rgba(255, 255, 255, 0.22); }
+@media (min-width: 900px) {
+  .tmap { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); align-items: start; column-gap: 24px; }
+  .tmap-scope, .tmap-missing { grid-column: 1 / -1; }
+  .tmap .body-map.tmap-body { grid-row: 2 / span 2; }
+  .tmap-legend { grid-column: 1; grid-row: 4; }
+  .tmap-list, .tmap-empty { grid-column: 2; grid-row: 2 / span 3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tmap-row, .tmap-scope-btn, .tmap-missing-chip, .tmap-bar > span { transition: none; }
+}
+/* Boje mape važe i za legendu i redove ispod nje. */
+.tmap {
+  --body-map-base: color-mix(in oklab, var(--ink) 9%, var(--surface-strong));
+  --body-map-muscle: color-mix(in oklab, var(--ink) 17%, var(--surface-strong));
+  --body-map-soft: color-mix(in oklab, var(--accent) 38%, var(--surface-strong));
+  --body-map-mid: color-mix(in oklab, var(--accent) 68%, var(--surface-strong));
+}
+:root[data-theme="dark"] .tmap {
+  --body-map-soft: color-mix(in oklab, var(--accent) 50%, var(--surface-strong));
+  --body-map-mid: color-mix(in oklab, var(--accent) 74%, var(--surface-strong));
+}
+.tmap-legend .body-map-swatch { width: 12px; height: 12px; border-radius: 4px; }

@@ -241,11 +241,17 @@ async function checkActions() {
     checked: Boolean(document.querySelector(".training-exercise-row .routine-checkbox")?.checked),
   }));
   if (setSaved.open || !setSaved.checked) fail("Trening", "unos serija se nije sačuvao");
-  if (!(await page.$(".training-week-map"))) {
+  if (!(await page.$(".tmap"))) {
     await page.click("[data-action='toggle-training-map']");
     await page.waitForTimeout(1200);
   }
-  await page.click("button.training-week-volume-name");
+  // Filter mape: samo izabrani dan pa nazad na celu nedelju.
+  await page.click("[data-action='set-training-map-scope'][data-scope='day']");
+  await page.waitForTimeout(300);
+  if (!(await page.$(".tmap-scope-btn.is-active[data-scope='day']"))) fail("Trening", "filter mape (dan) ne radi");
+  await page.click("[data-action='set-training-map-scope'][data-scope='week']");
+  await page.waitForTimeout(300);
+  await page.click("button.tmap-row");
   await page.waitForTimeout(400);
   if (!(await page.$(".muscle-sheet-dialog"))) fail("Trening", "tap na mišić ne otvara vežbe");
 
