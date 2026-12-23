@@ -10270,8 +10270,14 @@ function renderDayCard({ id, eyebrow = "", title, meta = "", done = 0, total = 0
   const ring = total
     ? `<div class="today-ring day-card-ring" data-state="${done >= total ? "done" : "ok"}">
         <svg class="today-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+          <defs>
+            <linearGradient id="dc-grad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="var(--dc-a)"></stop>
+              <stop offset="1" stop-color="var(--dc-b)"></stop>
+            </linearGradient>
+          </defs>
           <circle class="today-ring-track" cx="60" cy="60" r="${radius}"></circle>
-          <circle class="today-ring-fill" cx="60" cy="60" r="${radius}" style="stroke-dasharray:${circumference.toFixed(1)};stroke-dashoffset:${(circumference * (1 - fraction)).toFixed(1)};"></circle>
+          ${fraction > 0.004 ? `<circle class="today-ring-fill" cx="60" cy="60" r="${radius}" style="--fh-c:${circumference.toFixed(1)};stroke-dasharray:${circumference.toFixed(1)};stroke-dashoffset:${(circumference * (1 - fraction)).toFixed(1)};"></circle>` : ""}
         </svg>
         <div class="today-ring-center">
           <strong class="today-ring-value">${done}<span class="day-card-ring-total">/${total}</span></strong>
@@ -11436,6 +11442,15 @@ function filterFoodsListInline(query) {
   const fragment = document.createDocumentFragment();
   [...ranked.map((entry) => entry.row), ...hiddenRows].forEach((row) => fragment.appendChild(row));
   list.appendChild(fragment);
+  // Slova-razdelnici: skrivena dok se pretražuje, pa vraćena ispred prvog
+  // reda svog slova (redosled redova se tad vrati na abecedni).
+  list.querySelectorAll(".foods-letter").forEach((letter) => {
+    letter.hidden = tokens.length > 0;
+    if (!tokens.length) {
+      const first = list.querySelector(`.food-row[data-index="${letter.dataset.firstIndex}"]`);
+      if (first) list.insertBefore(letter, first);
+    }
+  });
   if (empty) {
     list.appendChild(empty);
     empty.hidden = !(tokens.length > 0 && rows.length > 0 && visible === 0);
@@ -14584,6 +14599,22 @@ function renderFoodsTab() {
   const macroChips = ["Sve", "Proteini", "UH", "Masti"];
   const nutritionChips = ["Sve", "Visok protein", "Malo UH", "Malo masti", "Manje kcal"];
 
+  // Slova kao razdelnici (kao Kontakti na iPhone-u), samo kad je lista
+  // stvarno po abecedi: svako slovo u jednom komadu.
+  const foodLetters = (() => {
+    const letters = foods.map((food) => {
+      const first = String(food.name || "").trim().charAt(0).toLocaleUpperCase("sr");
+      return /\p{L}/u.test(first) ? first : "#";
+    });
+    const seen = new Set();
+    for (let index = 0; index < letters.length; index += 1) {
+      if (letters[index] !== letters[index - 1]) {
+        if (seen.has(letters[index])) return null;
+        seen.add(letters[index]);
+      }
+    }
+    return foods.length >= 12 && seen.size > 1 ? letters : null;
+  })();
   return `
     <section class="section foods-section">
       <header class="foods-head">
@@ -14647,7 +14678,7 @@ function renderFoodsTab() {
         ${
           foods.length
             ? foods
-                .map((food) => {
+                .map((food, foodIndex) => {
                   const isFavoriteFood = store.favoriteFoods.includes(food.id);
                   const proteinValue = Number(food.protein) || 0;
                   const carbsValue = Number(food.carbs) || 0;
@@ -14658,7 +14689,12 @@ function renderFoodsTab() {
                       .join(" ")
                   );
                   const menuOpen = state.foodMenuOpenId === food.id;
-                  return `
+                  const letter = foodLetters ? foodLetters[foodIndex] : "";
+                  const letterHead =
+                    foodLetters && letter !== foodLetters[foodIndex - 1]
+                      ? `<h3 class="foods-letter" data-first-index="${foodIndex}" ${state.foodSearch ? "hidden" : ""}>${escapeHtml(letter)}</h3>`
+                      : "";
+                  return `${letterHead}
               <article class="food-row ${menuOpen ? "is-menu-open" : ""}" data-search="${escapeHtml(searchText)}" data-name="${escapeHtml(normalizeLookupValue(food.name))}">
                 <button class="food-row-info" type="button" data-action="edit-food" data-food-id="${food.id}" aria-label="${escapeHtml(food.name)}${isFavoriteFood ? ", omiljena" : ""}, detalji i izmena">
                   <span class="food-row-line">
@@ -15011,10 +15047,10 @@ function renderRecipesTab() {
                           </div>
                           <div class="recipe-library-meta">
                             ${[
-                              getMealDisplayParts(favorite.mealLabel).title || favorite.name,
+                              { cls: "recipe-meal-pill", text: getMealDisplayParts(favorite.mealLabel).title || favorite.name },
                               // Jedna porcija je podrazumevana, pa se piše samo kad ih je više.
                               favorite.servings > 1 ? `${favorite.servings} ${srPlural(favorite.servings, "porcija", "porcije", "porcija")}` : null,
-                              favorite.prepTimeMinutes ? `${favorite.prepTimeMinutes} min` : null,
+                              favorite.prepTimeMinutes ? { cls: "recipe-time", icon: "timer", text: `${favorite.prepTimeMinutes} min` } : null,
                               getRecipeCookedWeight(favorite)
                                 ? `gotovo ${roundValue(getRecipeCookedWeight(favorite), 0)} g · ${roundValue((favorite.totals.kcal * 100) / getRecipeCookedWeight(favorite), 0)} kcal/100 g`
                                 : null,
@@ -15023,7 +15059,11 @@ function renderRecipesTab() {
                                 : null,
                             ]
                               .filter(Boolean)
-                              .map((part) => `<span>${escapeHtml(part)}</span>`)
+                              .map((part) =>
+                                typeof part === "string"
+                                  ? `<span>${escapeHtml(part)}</span>`
+                                  : `<span class="${part.cls}">${part.icon ? phIcon(part.icon, "bold") : ""}${escapeHtml(part.text)}</span>`
+                              )
                               .join("")}
                           </div>
                           <div class="recipe-library-stats">
@@ -17170,7 +17210,7 @@ function renderRunCard(run) {
       <div class="run-row-main">
         <div class="run-row-head">
           <strong>${escapeHtml(dateLabel.replace(/ \d{4}\.$/, ""))}</strong>
-          <span class="run-row-type">${escapeHtml(getRunTypeLabel(run.type))}</span>
+          <span class="run-row-type" data-type="${escapeHtml(run.type || "lagano")}">${escapeHtml(getRunTypeLabel(run.type))}</span>
         </div>
         <div class="run-row-meta">${metaLines.map((line) => `<span class="run-row-meta-line">${line.map((part) => escapeHtml(part)).join(" · ")}</span>`).join("")}</div>
         ${run.note ? `<div class="run-row-note">${escapeHtml(run.note)}</div>` : ""}
@@ -17228,19 +17268,19 @@ function renderRunningTab() {
           ? `
             <dl class="glance-list running-week-glance">
               <div class="glance-item">
-                <dt>Trčanja</dt>
+                <dt><span class="glance-icon" aria-hidden="true">${phIcon("running", "bold")}</span>Trčanja</dt>
                 <dd>${stats.weekCount}</dd>
               </div>
               <div class="glance-item">
-                <dt>Kilometri</dt>
+                <dt><span class="glance-icon" aria-hidden="true">${phIcon("distance", "bold")}</span>Kilometri</dt>
                 <dd>${formatDecimal(stats.weekKm, 1)} <span class="glance-sub">km</span></dd>
               </div>
               <div class="glance-item">
-                <dt>Vreme</dt>
+                <dt><span class="glance-icon" aria-hidden="true">${phIcon("timer", "bold")}</span>Vreme</dt>
                 <dd>${stats.weekSec ? formatRunDuration(stats.weekSec) : "0:00"}</dd>
               </div>
               <div class="glance-item">
-                <dt>Prosečan tempo</dt>
+                <dt><span class="glance-icon" aria-hidden="true">${phIcon("pace", "bold")}</span>Prosečan tempo</dt>
                 <dd>${formatRunPace(weekPaceSec)} <span class="glance-sub">/km</span></dd>
               </div>
             </dl>

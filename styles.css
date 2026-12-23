@@ -23541,3 +23541,200 @@ svg.ph {
 :root[data-theme] .today-row-value {
   font-size: 1.0625rem;
 }
+
+/* ============================================================
+   2026-12-23 — Hrana i Trening u istom jeziku kao Danas.
+   ============================================================ */
+
+/* Petrol kartice (Trening, Rutina, Trčanje): ista podloga kao dnevni
+   pregled na Danas — svetlo u uglovima, dubina, tanka ivica u tamnoj. */
+:root[data-theme] .app-main .section.day-card,
+:root[data-theme] .app-main .running-summary-section {
+  border-radius: 26px;
+  background:
+    radial-gradient(110% 80% at 0% 0%, rgba(127, 227, 176, 0.17), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(124, 200, 255, 0.12), transparent 60%),
+    linear-gradient(160deg, #0e5869 0%, #0a4352 55%, #07313c 100%);
+  box-shadow: 0 22px 40px -22px rgba(4, 40, 50, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+:root[data-theme="dark"] .app-main .section.day-card,
+:root[data-theme="dark"] .app-main .running-summary-section {
+  background:
+    radial-gradient(110% 80% at 0% 0%, rgba(127, 227, 176, 0.13), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(124, 200, 255, 0.1), transparent 60%),
+    linear-gradient(160deg, #0d4552 0%, #08303a 60%, #06222a 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06), 0 20px 40px -24px rgba(0, 0, 0, 0.8);
+}
+.day-card {
+  --dc-a: #7fe3b0;
+  --dc-b: #4fd1c5;
+}
+.day-card .today-ring[data-state="done"] {
+  --dc-a: #b8f27c;
+  --dc-b: #5fe39a;
+}
+:root[data-theme] .day-card .today-ring-svg circle {
+  stroke-width: 11;
+}
+:root[data-theme] .day-card .today-ring-track {
+  stroke: rgba(127, 227, 176, 0.18);
+}
+:root[data-theme] .day-card .today-ring-fill,
+:root[data-theme] .day-card .today-ring[data-state="done"] .today-ring-fill {
+  stroke: url(#dc-grad);
+  filter: drop-shadow(0 0 5px rgba(127, 227, 176, 0.55));
+}
+.app-main.is-entering .day-card .today-ring-fill {
+  animation: fh-draw 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+:root[data-theme] .day-card .today-ring-value {
+  font-size: 1.75rem;
+  letter-spacing: -0.03em;
+}
+:root[data-theme] .app-main .day-card h2.day-card-title {
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+}
+
+/* Trening: okrugle kvačice kao obroci na Danas; odrađena vežba se povuče. */
+:root[data-theme] .training-exercise-check .routine-check-ui,
+:root[data-theme] .training-done-check .routine-check-ui {
+  border-radius: 50%;
+}
+:root[data-theme] .training-exercise-check .routine-checkbox:checked + .routine-check-ui,
+:root[data-theme] .training-done-check .routine-checkbox:checked + .routine-check-ui {
+  border-color: transparent;
+  background: linear-gradient(135deg, #5fd39a, #2fae8a);
+  box-shadow: 0 4px 12px -4px rgba(47, 174, 138, 0.7);
+}
+:root[data-theme] .training-exercise-row:has(.routine-checkbox:checked) .training-exercise-name {
+  color: var(--muted);
+}
+:root[data-theme] .training-exercise-row:has(.routine-checkbox:checked) .training-exercise-detail {
+  opacity: 0.6;
+}
+:root[data-theme] .training-template-card .pill.strong {
+  border: 0;
+  background: color-mix(in srgb, #2fae8a 16%, transparent);
+  color: var(--ft-text);
+}
+:root[data-theme] .training-template-card.is-done .pill.strong {
+  background: linear-gradient(135deg, #5fd39a, #2fae8a);
+  color: #06261c;
+}
+:root[data-theme] .training-rest,
+:root[data-theme] .training-exercise-log {
+  border-radius: 999px;
+}
+
+/* Namirnice: slova kao razdelnici (kao Kontakti). */
+.foods-letter {
+  margin: 14px 0 2px;
+  padding: 0 2px 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--accent);
+}
+.foods-list > .foods-letter:first-child {
+  margin-top: 4px;
+}
+.foods-letter + .food-row {
+  border-top: 0;
+}
+.foods-letter[hidden] {
+  display: none;
+}
+:root[data-theme] .food-row-kcal {
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme] .foods-chip.is-active {
+  box-shadow: 0 6px 14px -8px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+/* Recepti: obrok kao pilula, vreme sa satom; „Dodaj u plan“ kao pilula. */
+.recipe-library-meta .recipe-meal-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.recipe-library-meta .recipe-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.recipe-library-meta .recipe-time svg {
+  width: 14px;
+  height: 14px;
+}
+.recipe-library-meta > span.recipe-meal-pill:not(:last-child)::after {
+  content: none;
+}
+.recipe-library-meta .recipe-meal-pill + span {
+  margin-left: 8px;
+}
+:root[data-theme] .recipe-library-card .solid-button,
+:root[data-theme] .recipe-library-card .ghost-button {
+  border-radius: 999px;
+}
+:root[data-theme] .recipe-library-stat-kcal strong {
+  font-size: 1.375rem;
+  letter-spacing: -0.02em;
+}
+
+/* Trčanje: ikonice uz brojeve nedelje, tip trčanja u boji. */
+.running-week-glance dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.glance-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(127, 227, 176, 0.16);
+  color: #8ff0c0;
+}
+.glance-icon svg {
+  width: 13px;
+  height: 13px;
+}
+:root[data-theme] .running-summary-section .glance-list dd {
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.run-row-type {
+  --run: oklch(0.5 0.12 160);
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--run) 14%, transparent);
+  color: var(--run);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.run-row-type[data-type="tempo"] { --run: oklch(0.52 0.15 50); }
+.run-row-type[data-type="intervali"] { --run: oklch(0.52 0.19 25); }
+.run-row-type[data-type="dugo"] { --run: oklch(0.5 0.14 250); }
+.run-row-type[data-type="trka"] { --run: oklch(0.5 0.17 300); }
+:root[data-theme="dark"] .run-row-type { --run: oklch(0.84 0.1 160); }
+:root[data-theme="dark"] .run-row-type[data-type="tempo"] { --run: oklch(0.85 0.1 55); }
+:root[data-theme="dark"] .run-row-type[data-type="intervali"] { --run: oklch(0.84 0.1 25); }
+:root[data-theme="dark"] .run-row-type[data-type="dugo"] { --run: oklch(0.84 0.08 250); }
+:root[data-theme="dark"] .run-row-type[data-type="trka"] { --run: oklch(0.84 0.1 300); }
+:root[data-theme] .run-row-distance {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-main.is-entering .day-card .today-ring-fill { animation: none; }
+}

@@ -79,6 +79,8 @@ export const ICON_NAMES = {
   grid: "squares-four",
   "speaker-on": "speaker-high",
   "speaker-off": "speaker-slash",
+  distance: "path",
+  pace: "gauge",
 };
 
 const NAV = ["plan", "foods", "recipes", "nutrition", "training", "running", "routine", "progress", "goals", "settings", "more"];
@@ -86,7 +88,7 @@ const NAV = ["plan", "foods", "recipes", "nutrition", "training", "running", "ro
 // manje, gde bi tanka linija nestala); fill = aktivan tab i metrike.
 const VARIANTS = {
   regular: [...NAV, "sun", "moon", "eye", "eye-off", "menu", "bell", "lock", "unlock", "camera", "barcode", "calendar", "wind", "sparkle", "close", "search", "dots", "speaker-on", "speaker-off"],
-  bold: ["add", "edit", "delete", "save", "copy", "open", "go", "tag", "swap", "undo", "refresh", "signout", "apply", "check", "share", "close", "minus", "up", "down", "chevron-right", "chevron-left", "flash", "info", "timer", "star", "search", "arrow-up", "arrow-down", "dots", "heart", "lock", "unlock", "clock", "grid", "barcode"],
+  bold: ["add", "edit", "delete", "save", "copy", "open", "go", "tag", "swap", "undo", "refresh", "signout", "apply", "check", "share", "close", "minus", "up", "down", "chevron-right", "chevron-left", "flash", "info", "timer", "star", "search", "arrow-up", "arrow-down", "dots", "heart", "lock", "unlock", "clock", "grid", "barcode", "distance", "pace", "running"],
   fill: [...NAV, "water", "coffee", "steps", "sleep", "burn", "weight", "summary", "heart", "bell", "timer", "wind", "star", "lock", "sparkle"],
 };
 
