@@ -24743,7 +24743,6 @@ svg.ph {
 }
 :root[data-theme] .app-main :is(
   section.section:is(.foods-section, .routine-overview-section, .routine-habits-section, .form-collapse, .progress-overview-section, .weekly-report-section, .progress-history-section, .groups-section),
-  .stack,
   .today-rows,
   .wchart,
   .recov-card
@@ -24819,3 +24818,7 @@ svg.ph {
 :root[data-theme="dark"] .recov-card { --recov-tone: #5fd6c4; }
 :root[data-theme="dark"] .recov-card.is-fresh { --recov-tone: #6fe0a0; }
 :root[data-theme="dark"] .recov-card.is-strain { --recov-tone: #ffab7a; }
+/* Grupe: polje za nadimak/kod ne sme da raširi ekran (min-content inputa). */
+.groups-inline-form { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.groups-inline-row { min-width: 0; }
+:root[data-theme] .groups-inline-row input { width: 100%; min-width: 0; }
