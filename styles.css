@@ -23436,6 +23436,19 @@ svg.ph {
 }
 
 /* ---- Pločice na Danas: boja metrike nosi naslov, traku i dugme ---- */
+/* --metric je za ikonicu i traku; --metric-ink za tekst (kontrast ≥ 4,5:1). */
+.today-tile--water { --metric-ink: oklch(0.5 0.15 250); }
+.today-tile--steps { --metric-ink: oklch(0.52 0.15 45); }
+.today-tile--coffee { --metric-ink: oklch(0.47 0.08 55); }
+.today-tile--sleep { --metric-ink: oklch(0.48 0.16 285); }
+.today-row--burn { --metric-ink: oklch(0.52 0.19 30); }
+.today-row--weight { --metric-ink: oklch(0.46 0.09 195); }
+:root[data-theme="dark"] .today-tile--water { --metric-ink: oklch(0.84 0.09 245); }
+:root[data-theme="dark"] .today-tile--steps { --metric-ink: oklch(0.85 0.1 55); }
+:root[data-theme="dark"] .today-tile--coffee { --metric-ink: oklch(0.84 0.06 60); }
+:root[data-theme="dark"] .today-tile--sleep { --metric-ink: oklch(0.85 0.08 285); }
+:root[data-theme="dark"] .today-row--burn { --metric-ink: oklch(0.85 0.1 35); }
+:root[data-theme="dark"] .today-row--weight { --metric-ink: oklch(0.86 0.07 195); }
 .today-tile--water { --metric: oklch(0.6 0.15 245); }
 .today-tile--steps { --metric: oklch(0.64 0.17 45); }
 .today-tile--coffee { --metric: oklch(0.55 0.09 55); }
@@ -23456,7 +23469,7 @@ svg.ph {
 }
 :root[data-theme] .today-tile-label {
   font-size: 0.875rem;
-  color: var(--metric, var(--ft-text-muted));
+  color: var(--metric-ink, var(--ft-text-muted));
 }
 :root[data-theme] .today-tile .today-tile-main {
   margin-top: 6px;
@@ -23477,19 +23490,19 @@ svg.ph {
   padding: 0 14px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--metric, var(--ft-accent)) 15%, transparent);
-  color: var(--metric, var(--ft-accent-strong));
+  color: var(--metric-ink, var(--ft-accent-strong));
   font-size: 0.9375rem;
   font-weight: 800;
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
 :root[data-theme="dark"] :is(.today-tile, .today-row) .today-btn {
-  background: color-mix(in srgb, var(--metric, var(--ft-accent)) 22%, transparent);
+  background: color-mix(in srgb, var(--metric, var(--ft-accent)) 18%, transparent);
 }
 :root[data-theme] :is(.today-tile, .today-row) .today-btn:active {
   transform: scale(0.93);
 }
 :root[data-theme] :is(.today-tile, .today-row) .today-btn.is-active {
-  background: var(--metric, var(--ft-accent));
+  background: var(--metric-ink, var(--ft-accent));
   color: #fff;
 }
 :root[data-theme="dark"] :is(.today-tile, .today-row) .today-btn.is-active { color: #0b1a1e; }
@@ -23511,7 +23524,7 @@ svg.ph {
   border-color: color-mix(in srgb, var(--metric) 35%, transparent);
 }
 :root[data-theme] .today-tile.is-done .today-tile-goal {
-  color: var(--metric);
+  color: var(--metric-ink);
   font-weight: 700;
 }
 :root[data-theme] .today-undo {
@@ -23520,7 +23533,7 @@ svg.ph {
   border: 0;
   border-radius: 50%;
   background: color-mix(in srgb, var(--metric, var(--ft-accent)) 12%, transparent);
-  color: var(--metric, var(--ft-text-muted));
+  color: var(--metric-ink, var(--ft-text-muted));
 }
 :root[data-theme] .today-rows {
   border-radius: 22px;
