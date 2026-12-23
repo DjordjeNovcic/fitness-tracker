@@ -22,6 +22,56 @@ struct FitWidgetSnapshot: Codable {
     var updatedAt: Double = 0
     /// Čaše vode dodate iz widgeta; app ih upiše pri sledećem otvaranju.
     var pendingWaterMl: Int = 0
+    /// Kalorije treninga danas (Zdravlje), osvežava ih i pozadina.
+    var burnKcal: Int = 0
+    /// Ključ sledećeg obroka (kako ga app zove) za dugme „Pojedeno“.
+    var nextMealKey: String = ""
+    /// Obroci označeni kao pojedeni na widgetu; app ih upiše pri otvaranju.
+    var pendingMealsDone: [String] = []
+
+    enum CodingKeys: String, CodingKey {
+        case date, kcalEaten, kcalGoal, proteinEaten, proteinGoal, waterMl, waterGoalMl, steps, stepsGoal
+        case nextMeal, nextMealTime, updatedAt, pendingWaterMl, burnKcal, nextMealKey, pendingMealsDone
+    }
+
+    init(date: String = "", kcalEaten: Int = 0, kcalGoal: Int = 0, proteinEaten: Int = 0, proteinGoal: Int = 0,
+         waterMl: Int = 0, waterGoalMl: Int = 2500, steps: Int = 0, stepsGoal: Int = 10000,
+         nextMeal: String = "", nextMealTime: String = "", updatedAt: Double = 0, pendingWaterMl: Int = 0) {
+        self.date = date
+        self.kcalEaten = kcalEaten
+        self.kcalGoal = kcalGoal
+        self.proteinEaten = proteinEaten
+        self.proteinGoal = proteinGoal
+        self.waterMl = waterMl
+        self.waterGoalMl = waterGoalMl
+        self.steps = steps
+        self.stepsGoal = stepsGoal
+        self.nextMeal = nextMeal
+        self.nextMealTime = nextMealTime
+        self.updatedAt = updatedAt
+        self.pendingWaterMl = pendingWaterMl
+    }
+
+    /// Stari snimci (pre novih polja) se i dalje čitaju.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = (try? c.decode(String.self, forKey: .date)) ?? ""
+        kcalEaten = (try? c.decode(Int.self, forKey: .kcalEaten)) ?? 0
+        kcalGoal = (try? c.decode(Int.self, forKey: .kcalGoal)) ?? 0
+        proteinEaten = (try? c.decode(Int.self, forKey: .proteinEaten)) ?? 0
+        proteinGoal = (try? c.decode(Int.self, forKey: .proteinGoal)) ?? 0
+        waterMl = (try? c.decode(Int.self, forKey: .waterMl)) ?? 0
+        waterGoalMl = (try? c.decode(Int.self, forKey: .waterGoalMl)) ?? 2500
+        steps = (try? c.decode(Int.self, forKey: .steps)) ?? 0
+        stepsGoal = (try? c.decode(Int.self, forKey: .stepsGoal)) ?? 10000
+        nextMeal = (try? c.decode(String.self, forKey: .nextMeal)) ?? ""
+        nextMealTime = (try? c.decode(String.self, forKey: .nextMealTime)) ?? ""
+        updatedAt = (try? c.decode(Double.self, forKey: .updatedAt)) ?? 0
+        pendingWaterMl = (try? c.decode(Int.self, forKey: .pendingWaterMl)) ?? 0
+        burnKcal = (try? c.decode(Int.self, forKey: .burnKcal)) ?? 0
+        nextMealKey = (try? c.decode(String.self, forKey: .nextMealKey)) ?? ""
+        pendingMealsDone = (try? c.decode([String].self, forKey: .pendingMealsDone)) ?? []
+    }
 
     static var todayKey: String {
         let formatter = DateFormatter()
@@ -45,6 +95,9 @@ struct FitWidgetSnapshot: Codable {
         fresh.nextMeal = ""
         fresh.nextMealTime = ""
         fresh.pendingWaterMl = 0
+        fresh.burnKcal = 0
+        fresh.nextMealKey = ""
+        fresh.pendingMealsDone = []
         return fresh
     }
 

@@ -1,6 +1,7 @@
 import Foundation
 import Capacitor
 import HealthKit
+import WidgetKit
 
 /// Apple Zdravlje (HealthKit) → Fit Tracker. Samo čitanje: koraci, aktivne
 /// kalorije (Move), vežbanje, stajanje, distanca, san, težina i treninzi,
@@ -15,8 +16,34 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "requestAuthorization", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readDays", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readRuns", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "writeWeight", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "writeWeight", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "enableBackground", returnType: CAPPluginReturnPromise)
     ]
+
+    private var changeObserver: NSObjectProtocol?
+
+    override public func load() {
+        // Novi podaci u Zdravlju dok je aplikacija otvorena → JS odmah povuče.
+        changeObserver = NotificationCenter.default.addObserver(forName: FitHealthBackground.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.notifyListeners("healthChanged", data: [:])
+        }
+    }
+
+    deinit {
+        if let observer = changeObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
+    /// Uključi praćenje u pozadini (posle dozvole). Pamti se, pa ga
+    /// AppDelegate pokrene i kad iOS probudi aplikaciju zbog novih podataka.
+    @objc func enableBackground(_ call: CAPPluginCall) {
+        UserDefaults.standard.set(true, forKey: FitHealthBackground.enabledKey)
+        DispatchQueue.main.async {
+            FitHealthBackground.shared.start()
+        }
+        call.resolve(["enabled": true])
+    }
 
     private let healthStore = HKHealthStore()
 
@@ -422,4 +449,100 @@ private final class HealthCollector {
         defer { lock.unlock() }
         return values
     }
+}
+
+
+/// Zdravlje u pozadini: kad sat ili telefon upišu korake ili trening, iOS
+/// probudi aplikaciju (HKObserverQuery + background delivery). Tada se, bez
+/// WebView-a, osveži widget (koraci i kalorije treninga za danas), a ako je
+/// aplikacija otvorena, JS dobije „healthChanged“ i povuče sve.
+final class FitHealthBackground {
+    static let shared = FitHealthBackground()
+    static let enabledKey = "fitHealthBackground"
+    static let changed = Notification.Name("FitHealthChanged")
+
+    private let store = HKHealthStore()
+    private var started = false
+
+    func start() {
+        guard !started, HKHealthStore.isHealthDataAvailable(),
+              UserDefaults.standard.bool(forKey: FitHealthBackground.enabledKey) else { return }
+        started = true
+        var watched: [(HKSampleType, HKUpdateFrequency)] = [(HKObjectType.workoutType(), .immediate)]
+        if let steps = HKObjectType.quantityType(forIdentifier: .stepCount) {
+            watched.append((steps, .hourly))
+        }
+        for (type, frequency) in watched {
+            let query = HKObserverQuery(sampleType: type, predicate: nil) { [weak self] _, completion, error in
+                guard error == nil, let self = self else {
+                    completion()
+                    return
+                }
+                NotificationCenter.default.post(name: FitHealthBackground.changed, object: nil)
+                self.refreshWidget { completion() }
+            }
+            store.execute(query)
+            store.enableBackgroundDelivery(for: type, frequency: frequency) { _, _ in }
+        }
+    }
+
+    /// Današnji koraci i kalorije treninga u snimak widgeta.
+    func refreshWidget(_ done: @escaping () -> Void) {
+        let start = Calendar.current.startOfDay(for: Date())
+        let predicate = HKQuery.predicateForSamples(withStart: start, end: Date(), options: .strictStartDate)
+        let group = DispatchGroup()
+        let box = TodayBox()
+
+        if let stepType = HKObjectType.quantityType(forIdentifier: .stepCount) {
+            group.enter()
+            let query = HKStatisticsQuery(quantityType: stepType, quantitySamplePredicate: predicate, options: .cumulativeSum) { _, result, _ in
+                if let sum = result?.sumQuantity() {
+                    box.set(steps: Int(sum.doubleValue(for: HKUnit.count()).rounded()))
+                }
+                group.leave()
+            }
+            store.execute(query)
+        }
+        group.enter()
+        let workouts = HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: predicate, limit: HKObjectQueryNoLimit, sortDescriptors: nil) { _, results, _ in
+            var total = 0.0
+            for case let workout as HKWorkout in results ?? [] {
+                total += FitHealthBackground.activeKcal(workout)
+            }
+            box.set(burn: Int(total.rounded()))
+            group.leave()
+        }
+        store.execute(workouts)
+
+        group.notify(queue: .global(qos: .utility)) {
+            let (newSteps, newBurn) = box.values()
+            var snapshot = (FitSharedStore.load() ?? FitWidgetSnapshot(date: FitWidgetSnapshot.todayKey)).forToday()
+            if let value = newSteps { snapshot.steps = max(snapshot.steps, value) }
+            if let value = newBurn { snapshot.burnKcal = value }
+            FitSharedStore.save(snapshot)
+            WidgetCenter.shared.reloadAllTimelines()
+            done()
+        }
+    }
+
+    static func activeKcal(_ workout: HKWorkout) -> Double {
+        if #available(iOS 16.0, *) {
+            if let type = HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned),
+               let sum = workout.statistics(for: type)?.sumQuantity() {
+                return sum.doubleValue(for: HKUnit.kilocalorie())
+            }
+        }
+        return workout.totalEnergyBurned?.doubleValue(for: HKUnit.kilocalorie()) ?? 0
+    }
+}
+
+/// Rezultati dva upita sa različitih niti (bez zarobljenih var-ova).
+private final class TodayBox {
+    private let lock = NSLock()
+    private var steps: Int?
+    private var burn: Int?
+
+    func set(steps value: Int) { lock.lock(); steps = value; lock.unlock() }
+    func set(burn value: Int) { lock.lock(); burn = value; lock.unlock() }
+    func values() -> (Int?, Int?) { lock.lock(); defer { lock.unlock() }; return (steps, burn) }
 }

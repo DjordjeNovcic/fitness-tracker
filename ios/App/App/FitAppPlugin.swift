@@ -60,12 +60,15 @@ public class FitAppPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func takePendingActions(_ call: CAPPluginCall) {
         var actions = FitActionQueue.drain()
         // Čaše vode dodate dugmetom na widgetu.
-        if var snapshot = FitSharedStore.load(), snapshot.pendingWaterMl > 0 {
+        if var snapshot = FitSharedStore.load(), snapshot.pendingWaterMl > 0 || !snapshot.pendingMealsDone.isEmpty {
             if snapshot.date == FitWidgetSnapshot.todayKey {
                 let glasses = min(20, snapshot.pendingWaterMl / 250)
                 actions.append(contentsOf: Array(repeating: "water-250", count: glasses))
             }
+            // Obroci označeni na widgetu (JS sam proveri datum).
+            actions.append(contentsOf: snapshot.pendingMealsDone)
             snapshot.pendingWaterMl = 0
+            snapshot.pendingMealsDone = []
             FitSharedStore.save(snapshot)
         }
         call.resolve(["actions": actions])
@@ -86,9 +89,19 @@ public class FitAppPlugin: CAPPlugin, CAPBridgedPlugin {
         snapshot.stepsGoal = call.getInt("stepsGoal") ?? 10000
         snapshot.nextMeal = call.getString("nextMeal") ?? ""
         snapshot.nextMealTime = call.getString("nextMealTime") ?? ""
+        snapshot.nextMealKey = call.getString("nextMealKey") ?? ""
+        snapshot.burnKcal = call.getInt("burnKcal") ?? 0
         snapshot.updatedAt = Date().timeIntervalSince1970
         let pending = (previous?.date == snapshot.date) ? (previous?.pendingWaterMl ?? 0) : 0
         snapshot.pendingWaterMl = pending
+        // Obrok označen na widgetu, a app ga još nije pokupila: ne vraćaj dugme.
+        let pendingMeals = (previous?.date == snapshot.date) ? (previous?.pendingMealsDone ?? []) : []
+        snapshot.pendingMealsDone = pendingMeals
+        if pendingMeals.contains(where: { $0.hasSuffix("|\(snapshot.nextMealKey)") }) {
+            snapshot.nextMeal = ""
+            snapshot.nextMealTime = ""
+            snapshot.nextMealKey = ""
+        }
         snapshot.waterMl = (call.getInt("waterMl") ?? 0) + pending
         let saved = FitSharedStore.save(snapshot)
         WidgetCenter.shared.reloadAllTimelines()

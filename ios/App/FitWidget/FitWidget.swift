@@ -52,6 +52,27 @@ struct WidgetAddWaterIntent: AppIntent {
     }
 }
 
+// MARK: - Dugme „Pojedeno“ za sledeći obrok
+
+struct WidgetMealDoneIntent: AppIntent {
+    static var title: LocalizedStringResource = "Obrok pojeden"
+    static var description = IntentDescription("Označi sledeći obrok kao pojeden; Fit Tracker ga upiše kad ga sledeći put otvoriš.")
+
+    func perform() async throws -> some IntentResult {
+        var snapshot = (FitSharedStore.load() ?? FitWidgetSnapshot(date: FitWidgetSnapshot.todayKey)).forToday()
+        guard !snapshot.nextMealKey.isEmpty else { return .result() }
+        let action = "meal-done|\(snapshot.date)|\(snapshot.nextMealKey)"
+        if !snapshot.pendingMealsDone.contains(action) {
+            snapshot.pendingMealsDone.append(action)
+        }
+        snapshot.nextMeal = ""
+        snapshot.nextMealTime = ""
+        snapshot.nextMealKey = ""
+        FitSharedStore.save(snapshot)
+        return .result()
+    }
+}
+
 // MARK: - Prikaz
 
 private func formatNumber(_ value: Int) -> String {
@@ -112,6 +133,25 @@ struct WaterButton: View {
                 .frame(maxWidth: .infinity)
         }
         .tint(waterTint)
+        .buttonStyle(.bordered)
+    }
+}
+
+struct MealDoneButton: View {
+    let snapshot: FitWidgetSnapshot
+
+    var body: some View {
+        Button(intent: WidgetMealDoneIntent()) {
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 12, weight: .semibold))
+                Text("\(snapshot.nextMeal)\(snapshot.nextMealTime.isEmpty ? "" : " \(snapshot.nextMealTime)")")
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .tint(.green)
         .buttonStyle(.bordered)
     }
 }
@@ -178,13 +218,17 @@ struct TodayWidgetView: View {
                               value: formatNumber(snapshot.steps),
                               fraction: progress(snapshot.steps, snapshot.stepsGoal))
                     HStack(spacing: 6) {
-                        if !snapshot.nextMeal.isEmpty {
-                            Text("\(snapshot.nextMeal)\(snapshot.nextMealTime.isEmpty ? "" : " \(snapshot.nextMealTime)")")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.secondary)
+                        if !snapshot.nextMeal.isEmpty && !snapshot.nextMealKey.isEmpty {
+                            MealDoneButton(snapshot: snapshot)
+                        } else if snapshot.burnKcal > 0 {
+                            Label("\(formatNumber(snapshot.burnKcal)) kcal trening", systemImage: "flame.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.orange)
                                 .lineLimit(1)
+                            Spacer(minLength: 0)
+                        } else {
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
                         WaterButton(compact: true).frame(width: 84)
                     }
                 }
@@ -213,7 +257,7 @@ struct TodayWidget: Widget {
                 .containerBackground(.fill.tertiary, for: .widget)
         }
         .configurationDisplayName("Danas")
-        .description("Kalorije, proteini, voda i koraci za danas, sa dugmetom za čašu vode.")
+        .description("Kalorije, proteini, voda i koraci za danas, sa dugmićima za čašu vode i sledeći obrok.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }

@@ -1344,6 +1344,8 @@ function buildNativeWidgetSnapshot() {
     stepsGoal: Math.round(toNumber(store.goals?.stepsGoal) || 10000),
     nextMeal: nextMeal ? getMealDisplayParts(nextMeal[0]).title || nextMeal[0] : "",
     nextMealTime: nextMeal ? nextMeal[1] : "",
+    nextMealKey: nextMeal ? nextMeal[0] : "",
+    burnKcal: Math.round(getTrainingBurnForDay(weekday)),
   };
 }
 
@@ -1442,6 +1444,12 @@ function applyNativeAction(action) {
     render();
     return;
   }
+  if (typeof action === "string" && action.startsWith("meal-done|")) {
+    const [, date, ...rest] = action.split("|");
+    pendingNotificationAction = { actionId: "meal-done", extra: { date, meal: rest.join("|") } };
+    applyPendingNotificationAction();
+    return;
+  }
   if (action === "open-today") {
     showToday();
     render();
@@ -1462,6 +1470,11 @@ function initNativeApp() {
     }
   });
   nativeListen("FitApp", "pendingAction", () => drainNativeActions());
+  // Sat upisao trening ili korake dok je aplikacija otvorena.
+  nativeListen("FitHealth", "healthChanged", () => {
+    if (document.visibilityState === "visible") syncHealthKit({ days: 2 });
+  });
+  if (isHealthKitConnected()) nativeCall("FitHealth", "enableBackground");
   // „Gotovo“ iznad tastature: brojčana tastatura na iOS-u nema Enter.
   nativeCall("Keyboard", "setAccessoryBarVisible", { isVisible: true });
   // Dok traje ekran pri pokretanju (petrol), statusna traka je svetla.
@@ -2722,15 +2735,18 @@ function isHealthKitConnected() {
 
 function setHealthKitConnected(connected) {
   try {
-    if (connected) localStorage.setItem(HEALTHKIT_FLAG_KEY, "1");
+    if (connected) {
+      localStorage.setItem(HEALTHKIT_FLAG_KEY, "1");
+      nativeCall("FitHealth", "enableBackground");
+    }
     else localStorage.removeItem(HEALTHKIT_FLAG_KEY);
   } catch (error) {
     /* bez lokalnog skladišta veza važi samo do zatvaranja */
   }
 }
 
-// Dan iz Zdravlja → zapis za applyActivityImport. Move kcal ide u potrošnju po
-// danu u nedelji, koja se briše svake nedelje, pa se upisuje samo za tekuću.
+// Dan iz Zdravlja → zapis za applyActivityImport. Move (cela aktivnost dana)
+// ostaje samo kao podatak; u potrošnju ulaze kalorije treninga.
 function buildHealthKitRecord(day, weekStart) {
   const date = normalizeDateValue(day?.date);
   if (!date) return null;
@@ -2742,7 +2758,7 @@ function buildHealthKitRecord(day, weekStart) {
   const sleepHours = positive(day.sleepHours, 1);
   const record = {
     date,
-    moveKcal: date >= weekStart ? positive(day.moveKcal) : null,
+    moveKcal: positive(day.moveKcal),
     exerciseMin: positive(day.exerciseMin),
     standHours: positive(day.standHours),
     steps: positive(day.steps),
@@ -2757,6 +2773,9 @@ function buildHealthKitRecord(day, weekStart) {
     weightKg: weightKg && weightKg >= 25 && weightKg <= 350 ? weightKg : null,
     sleepHours: sleepHours && sleepHours <= 16 ? sleepHours : null,
     source: "healthkit",
+    // U bilans ulaze samo treninzi; promena pravila menja potpis, pa se
+    // stari dani (gde je upisan ceo Move) ponovo primene.
+    burnRule: "workouts",
   };
   const hasAny = ["moveKcal", "exerciseMin", "standHours", "steps", "distanceKm", "weightKg", "sleepHours"].some((key) => record[key] != null) || record.workouts.length > 0;
   return hasAny ? record : null;
@@ -12981,6 +13000,14 @@ function renderPlanSleepTile(date = getTodayDateValue()) {
 // Kalorije treninga (trening, stomak, kardio) za dan na ekranu — isti podaci
 // kao forma na Treningu, samo bez odlaska tamo. Samo za ovu nedelju: potrošnja
 // je stvarni podatak tekuće nedelje, „Sledeća nedelja“ je plan.
+function formatSyncAgo(timestamp) {
+  const minutes = Math.max(0, Math.round((Date.now() - timestamp) / 60000));
+  if (minutes < 1) return "upravo osveženo";
+  if (minutes < 60) return `osveženo pre ${minutes} min`;
+  const hours = Math.round(minutes / 60);
+  return `osveženo pre ${hours} h`;
+}
+
 function renderPlanTrainingBurnRow() {
   if (state.selectedWeekTrack !== getCurrentWeekTrack()) {
     return "";
@@ -12991,12 +13018,21 @@ function renderPlanTrainingBurnRow() {
   const watchBurn = getWatchBurnForDay(weekday);
   const resolved = getTrainingBurnForDay(weekday);
   const filled = sections.filter((section) => section.kcal > 0);
+  const health = isHealthKitConnected();
+  const logDate = getPlanLogDateValue();
+  const activity = logDate ? getActivityForDate(logDate) : null;
+  const workouts = (activity?.workouts || []).filter((workout) => toNumber(workout.kcal) > 0);
+  const synced = health && healthKitLastSyncAt ? ` · ${formatSyncAgo(healthKitLastSyncAt)}` : "";
   const sub = sectionTotal > 0
     ? filled.map((section) => `${section.label.toLowerCase()} ${section.kcal}`).join(" + ")
     : watchBurn > 0
-      ? "sa sata"
-      : "upiši potrošene kalorije";
+      ? `${workouts.length ? workouts.map((workout) => `${workout.name.toLowerCase()} ${Math.round(workout.kcal)}`).join(" + ") : "sa sata"}${synced}`
+      : health
+        ? `nema treninga u Zdravlju${synced}`
+        : "upiši potrošene kalorije";
   const open = state.planBurnEditOpen;
+  // Sa Zdravljem broj stiže sam; dugme ostaje samo za ispravku.
+  const actionLabel = open ? "Zatvori" : health ? "Izmeni" : "Unesi";
   return renderTodayRow({
     key: "burn",
     icon: "burn",
@@ -13022,7 +13058,7 @@ function renderPlanTrainingBurnRow() {
           }
         </form>`
       : "",
-    action: `<button class="today-btn ${open ? "is-active" : ""}" type="button" data-action="toggle-plan-burn-edit" aria-label="${open ? "Zatvori unos kalorija treninga" : "Unesi kalorije treninga"}">${open ? "Zatvori" : "Unesi"}</button>`,
+    action: `<button class="today-btn ${open ? "is-active" : ""} ${health && !open ? "is-quiet" : ""}" type="button" data-action="toggle-plan-burn-edit" aria-label="${open ? "Zatvori unos kalorija treninga" : health ? "Izmeni kalorije treninga" : "Unesi kalorije treninga"}">${actionLabel}</button>`,
   });
 }
 
@@ -13112,7 +13148,7 @@ function renderHealthKitActivitySection() {
       </summary>
       <p class="footer-note plan-activity-intro">${
         connected
-          ? "Koraci, aktivne kalorije, vežbanje, san i težina stižu sami iz Zdravlja kad otvoriš aplikaciju. Aktivne (Move) kalorije ulaze u dnevni bilans, osim na danima gde si kalorije treninga upisao po sekcijama."
+          ? "Koraci, treninzi, vežbanje, san i težina stižu sami iz Zdravlja, i dok je aplikacija zatvorena. U dnevni bilans ulaze samo kalorije treninga (teretana, trčanje…), ne hodanje kroz dan; na danima gde si upisao kalorije po sekcijama važi tvoj zbir."
           : "Poveži Apple Zdravlje (Health) i dnevni pregled se popunjava sam: koraci, aktivne kalorije, vežbanje, stajanje, san, težina i treninzi sa sata. Fit Tracker samo čita, ništa ne upisuje u Zdravlje."
       }</p>
       ${
@@ -13186,7 +13222,7 @@ function renderPlanActivitySection() {
       </summary>
       <p class="footer-note plan-activity-intro">${
         hasActivity
-          ? "Učitano sa Apple Watch-a. Potrošene (Move) kalorije ulaze u dnevni bilans, osim na danima gde si kalorije treninga upisao po sekcijama (tamo važi tvoj zbir)."
+          ? "Učitano sa Apple Watch-a. U dnevni bilans ulaze samo kalorije treninga, ne cela aktivnost dana; na danima gde si upisao kalorije po sekcijama važi tvoj zbir."
           : "Povuci dnevni pregled sa Apple Watch-a: kalorije, vežbanje, stajanje, koraci, distanca."
       }</p>
       <div class="run-import-bar ${hasActivity ? "is-loaded" : ""}">
@@ -16965,21 +17001,36 @@ function getActivityForDate(dateValue) {
   return record && typeof record === "object" ? record : null;
 }
 
-// Upiše dnevnu aktivnost: bogat zapis po datumu + Move kcal u po-dan potrošnju
-// (koja već ulazi u neto, pa zameni ručnu, bez duplog brojanja) + korake po datumu.
+// Upiše dnevnu aktivnost: bogat zapis po datumu + kalorije treninga u po-dan
+// potrošnju (koja ulazi u neto, bez duplog brojanja) + korake po datumu.
 // Idempotentno je — ponovni uvoz istog datuma samo prepiše, ne duplira.
+function getRecordWorkoutKcal(record) {
+  const list = Array.isArray(record?.workouts) ? record.workouts : [];
+  return Math.round(list.reduce((sum, workout) => sum + Math.max(0, toNumber(workout?.kcal)), 0));
+}
+
 function applyActivityImport(record) {
   if (!record || !record.date) {
     return false;
   }
   store.activityByDate = store.activityByDate && typeof store.activityByDate === "object" ? store.activityByDate : {};
+  const previous = store.activityByDate[record.date];
   store.activityByDate[record.date] = { ...record, updatedAt: new Date().toISOString() };
 
-  if (record.moveKcal != null) {
-    const weekday = weekdayFromDateValue(record.date);
-    if (weekday) {
-      store.trainingBurnByWeekday = store.trainingBurnByWeekday || {};
-      store.trainingBurnByWeekday[weekday] = record.moveKcal;
+  // Potrošnja po danu u nedelji važi samo za tekuću nedelju (briše se u
+  // ponedeljak). U nju ulaze samo treninzi sa sata; hodanje kroz dan ne
+  // „zarađuje“ hranu. Dan bez treninga briše samo ono što je ranije uvezeno
+  // (i stari ceo Move), a ručni unos ostaje.
+  const weekday = weekdayFromDateValue(record.date);
+  if (weekday && record.date >= getCurrentWeekId() && record.date <= getTodayDateValue()) {
+    store.trainingBurnByWeekday = store.trainingBurnByWeekday || {};
+    const burn = getRecordWorkoutKcal(record);
+    const current = toNumber(store.trainingBurnByWeekday[weekday]);
+    const imported = previous ? [getRecordWorkoutKcal(previous), toNumber(previous.moveKcal)] : [];
+    if (burn > 0) {
+      store.trainingBurnByWeekday[weekday] = burn;
+    } else if (current > 0 && imported.includes(current)) {
+      delete store.trainingBurnByWeekday[weekday];
     }
   }
   if (record.steps != null) {
@@ -17028,7 +17079,8 @@ function clearActivityForDate(dateValue) {
   delete store.activityByDate[dateValue];
 
   const weekday = weekdayFromDateValue(dateValue);
-  if (weekday && record.moveKcal != null && toNumber(store.trainingBurnByWeekday?.[weekday]) === record.moveKcal) {
+  const burnNow = toNumber(store.trainingBurnByWeekday?.[weekday]);
+  if (weekday && burnNow > 0 && (burnNow === getRecordWorkoutKcal(record) || burnNow === toNumber(record.moveKcal))) {
     delete store.trainingBurnByWeekday[weekday];
   }
   if (record.steps != null && toNumber(store.stepsByDate?.[dateValue]) === record.steps) {

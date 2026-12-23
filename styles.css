@@ -23869,3 +23869,10 @@ svg.ph {
     animation: none !important;
   }
 }
+
+/* Kalorije treninga stižu iz Zdravlja: dugme je samo za ispravku. */
+:root[data-theme] :is(.today-tile, .today-row) .today-btn.is-quiet {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--metric, var(--ft-accent)) 35%, transparent);
+  font-weight: 700;
+}
