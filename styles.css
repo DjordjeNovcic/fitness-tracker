@@ -24608,3 +24608,214 @@ svg.ph {
 }
 .app-sidebar-account-avatar.has-photo { position: relative; overflow: visible; }
 .app-sidebar-account-avatar.has-photo img { border-radius: 50%; }
+
+/* ============================================================
+   2026-12-23 — Oporavak (puls u mirovanju, HRV, VO2 max).
+   ============================================================ */
+.recov-card {
+  --recov-tone: #1f8f86;
+  --recov-tone-soft: rgba(31, 143, 134, 0.12);
+  margin: 0 0 16px;
+  padding: 18px;
+  border-radius: 24px;
+  background: var(--ft-surface, #fff);
+  border: 1px solid var(--ft-border, rgba(0, 0, 0, 0.07));
+  box-shadow: 0 1px 2px rgba(10, 40, 50, 0.04), 0 8px 24px rgba(10, 40, 50, 0.05);
+}
+.recov-card.is-fresh { --recov-tone: #1f9d55; --recov-tone-soft: rgba(31, 157, 85, 0.13); }
+.recov-card.is-strain { --recov-tone: #c2541c; --recov-tone-soft: rgba(230, 110, 40, 0.14); }
+:root[data-theme="dark"] .recov-card { --recov-tone: #5fd6c4; --recov-tone-soft: rgba(95, 214, 196, 0.14); }
+:root[data-theme="dark"] .recov-card.is-fresh { --recov-tone: #6fe0a0; --recov-tone-soft: rgba(111, 224, 160, 0.14); }
+:root[data-theme="dark"] .recov-card.is-strain { --recov-tone: #ffab7a; --recov-tone-soft: rgba(255, 150, 90, 0.15); }
+.recov-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.recov-head h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 800;
+}
+.recov-head h3 svg { width: 20px; height: 20px; color: #ff375f; }
+.recov-head h3 .ph-icon, .recov-head h3 svg { animation: recov-beat 2.4s ease-in-out infinite; transform-origin: center; }
+@keyframes recov-beat {
+  0%, 60%, 100% { transform: scale(1); }
+  10% { transform: scale(1.14); }
+  20% { transform: scale(1); }
+  30% { transform: scale(1.08); }
+}
+.recov-when { font-size: 0.8125rem; font-weight: 600; color: var(--ft-text-muted); }
+.recov-status {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.recov-status-pill {
+  justify-self: start;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--recov-tone-soft);
+  color: var(--recov-tone);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+.recov-status p { margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--ft-text-muted); }
+.recov-spark-wrap {
+  display: grid;
+  gap: 4px;
+  margin-top: 14px;
+}
+.recov-spark-wrap > span { font-size: 0.75rem; font-weight: 600; color: var(--ft-text-muted); }
+.recov-spark { width: 100%; height: 44px; display: block; overflow: visible; }
+.recov-spark-line { fill: none; stroke: var(--recov-tone); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.recov-spark-area { fill: var(--recov-tone-soft); }
+.recov-spark-dot { fill: var(--ft-surface, #fff); stroke: var(--recov-tone); stroke-width: 2.2; }
+.recov-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.recov-tile {
+  display: grid;
+  gap: 2px;
+  padding: 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--ft-text) 4%, transparent);
+}
+.recov-tile-label { font-size: 0.75rem; font-weight: 600; color: var(--ft-text-muted); }
+.recov-tile-value { font-size: 0.8125rem; font-weight: 600; color: var(--ft-text-muted); }
+.recov-tile-value strong {
+  font-size: 1.375rem;
+  font-weight: 800;
+  color: var(--ft-text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.recov-delta { font-size: 0.6875rem; font-weight: 700; }
+.recov-delta.is-good { color: #1f8f55; }
+.recov-delta.is-bad { color: #c2541c; }
+.recov-delta.is-even, .recov-delta.is-muted { color: var(--ft-text-muted); }
+:root[data-theme="dark"] .recov-delta.is-good { color: #6fe0a0; }
+:root[data-theme="dark"] .recov-delta.is-bad { color: #ffab7a; }
+.recov-note { margin: 12px 0 0; font-size: 0.75rem; line-height: 1.45; color: var(--ft-text-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .recov-head h3 svg { animation: none; }
+}
+.recov-spark-box { position: relative; }
+.recov-spark-dot {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border-radius: 50%;
+  background: var(--ft-surface, #fff);
+  box-shadow: 0 0 0 2.5px var(--recov-tone), 0 0 0 7px var(--recov-tone-soft);
+  animation: recov-pulse 2.4s ease-out infinite;
+}
+@keyframes recov-pulse {
+  0% { box-shadow: 0 0 0 2.5px var(--recov-tone), 0 0 0 0 var(--recov-tone-soft); }
+  70%, 100% { box-shadow: 0 0 0 2.5px var(--recov-tone), 0 0 0 9px transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .recov-spark-dot { animation: none; } }
+
+/* ============================================================
+   2026-12-23 — Ujednačene kartice, razmaci i pokreti.
+   Sve sadržajne kartice: isti radijus (22), ivica, meka senka i
+   unutrašnji razmak (16); hero kartice 26. Razmak između kartica
+   dolazi samo od rasporeda (gap), ne i od margina.
+   ============================================================ */
+:root[data-theme] {
+  --ft-card-radius: 22px;
+  --ft-card-pad: 16px;
+  --ft-card-line: rgb(220, 227, 224);
+  --ft-card-shadow: 0 1px 2px rgba(25, 34, 31, 0.04), 0 10px 24px -14px rgba(25, 34, 31, 0.14);
+  --ft-tile-radius: 16px;
+}
+:root[data-theme="dark"] {
+  --ft-card-line: rgb(52, 69, 72);
+  --ft-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 10px 26px -16px rgba(0, 0, 0, 0.6);
+}
+:root[data-theme] .app-main :is(
+  section.section:is(.foods-section, .routine-overview-section, .routine-habits-section, .form-collapse, .progress-overview-section, .weekly-report-section, .progress-history-section, .groups-section),
+  .stack,
+  .today-rows,
+  .wchart,
+  .recov-card
+) {
+  border-radius: var(--ft-card-radius);
+  border: 1px solid var(--ft-card-line);
+  box-shadow: var(--ft-card-shadow);
+}
+:root[data-theme] .app-main section.section:is(.foods-section, .routine-overview-section, .routine-habits-section, .form-collapse, .progress-overview-section, .weekly-report-section, .progress-history-section, .groups-section) {
+  padding: var(--ft-card-pad);
+}
+:root[data-theme] .app-main :is(.fit-hero, section.day-card, section.insights-section, .ghero) {
+  border-radius: 26px;
+}
+:root[data-theme] .app-main section.day-card,
+:root[data-theme] .app-main section.insights-section {
+  padding: 18px;
+}
+:root[data-theme] .progress-overview-col > :is(.wchart, .recov-card) { margin: 0; }
+:root[data-theme] .progress-overview-col { gap: var(--section-gap, 16px); align-content: start; }
+:root[data-theme] .plan-quick-section { border-radius: 18px; border-color: var(--ft-card-line); }
+:root[data-theme] .gcard { border-radius: 20px; border-color: var(--ft-card-line); }
+:root[data-theme] .weekly-tips,
+:root[data-theme] .recov-tile { border-radius: var(--ft-tile-radius); }
+
+/* Naslovi sekcija: isti ritam iznad i ispod. */
+:root[data-theme] .app-main .section-lead,
+:root[data-theme] .app-main .recov-head,
+:root[data-theme] .app-main .wchart-head {
+  margin-bottom: 4px;
+}
+
+/* Ulazak ekrana: kartice redom iskrsnu (kratko, bez treptanja). */
+@keyframes ft-card-in {
+  from { opacity: 0.35; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.app-main.is-entering > *,
+.app-main.is-entering .progress-overview-col > * {
+  animation: ft-card-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.app-main.is-entering > :nth-child(2),
+.app-main.is-entering .progress-overview-col > :nth-child(1) { animation-delay: 0.03s; }
+.app-main.is-entering > :nth-child(3),
+.app-main.is-entering .progress-overview-col > :nth-child(2) { animation-delay: 0.06s; }
+.app-main.is-entering > :nth-child(4),
+.app-main.is-entering .progress-overview-col > :nth-child(3) { animation-delay: 0.09s; }
+.app-main.is-entering > :nth-child(n + 5),
+.app-main.is-entering .progress-overview-col > :nth-child(n + 4) { animation-delay: 0.12s; }
+.app-main.is-entering .progress-overview-grid { animation: none; }
+
+/* Dodir: dugmad i redovi lagano „utonu“. */
+:root[data-theme] .app-main :is(.solid-button, .ghost-button, .today-btn, .seg-nav button, .wchart-ranges button, .gcard-code, .recov-tile) {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+:root[data-theme] .app-main :is(.solid-button, .ghost-button, .today-btn, .gcard-code):active {
+  transform: scale(0.97);
+}
+:root[data-theme] .app-main :is(.seg-nav button, .wchart-ranges button):active { transform: scale(0.95); }
+
+@media (prefers-reduced-motion: reduce) {
+  .app-main.is-entering > *,
+  .app-main.is-entering .progress-overview-col > * { animation: none; }
+  :root[data-theme] .app-main :is(.solid-button, .ghost-button, .today-btn, .gcard-code):active,
+  :root[data-theme] .app-main :is(.seg-nav button, .wchart-ranges button):active { transform: none; }
+}
+/* Kontrast (AA) za zelene oznake u svetloj temi. */
+.recov-card.is-fresh { --recov-tone: #17703f; }
+.recov-card { --recov-tone: #17706a; }
+.recov-card.is-strain { --recov-tone: #a3420f; }
+.recov-delta.is-good { color: #17703f; }
+.recov-delta.is-bad { color: #a3420f; }
+:root[data-theme="dark"] .recov-card { --recov-tone: #5fd6c4; }
+:root[data-theme="dark"] .recov-card.is-fresh { --recov-tone: #6fe0a0; }
+:root[data-theme="dark"] .recov-card.is-strain { --recov-tone: #ffab7a; }

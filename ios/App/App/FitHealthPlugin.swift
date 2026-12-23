@@ -60,7 +60,8 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     private var readTypes: Set<HKObjectType> {
         var types = Set<HKObjectType>()
         let quantities: [HKQuantityTypeIdentifier] = [
-            .stepCount, .activeEnergyBurned, .appleExerciseTime, .distanceWalkingRunning, .bodyMass, .heartRate
+            .stepCount, .activeEnergyBurned, .appleExerciseTime, .distanceWalkingRunning, .bodyMass, .heartRate,
+            .restingHeartRate, .heartRateVariabilitySDNN, .vo2Max
         ]
         for id in quantities {
             if let type = HKObjectType.quantityType(forIdentifier: id) {
@@ -111,7 +112,7 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// { days: 7 } → { days: [{ date, steps, moveKcal, exerciseMin, distanceKm,
-    /// standHours, sleepHours, weightKg, workouts: [{ name, durationSec, kcal }] }] }
+    /// standHours, sleepHours, weightKg, restingHr, hrv, vo2max, workouts: [{ name, durationSec, kcal }] }] }
     /// iOS ne kaže da li je čitanje odbijeno; tada stižu prazni dani.
     @objc func readDays(_ call: CAPPluginCall) {
         guard HKHealthStore.isHealthDataAvailable() else {
@@ -141,6 +142,20 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         for (field, id, unit) in cumulative {
             group.enter()
             dailySums(id, unit: unit, start: start, end: now) { result in
+                collected.update { $0.sums[field] = result }
+                group.leave()
+            }
+        }
+
+        // Oporavak sa sata: dnevni prosek pulsa u mirovanju, HRV (SDNN) i VO2 max.
+        let averages: [(String, HKQuantityTypeIdentifier, HKUnit)] = [
+            ("restingHr", .restingHeartRate, HKUnit.count().unitDivided(by: HKUnit.minute())),
+            ("hrv", .heartRateVariabilitySDNN, HKUnit.secondUnit(with: .milli)),
+            ("vo2max", .vo2Max, HKUnit(from: "ml/kg*min"))
+        ]
+        for (field, id, unit) in averages {
+            group.enter()
+            dailyStats(id, unit: unit, options: .discreteAverage, start: start, end: now) { result in
                 collected.update { $0.sums[field] = result }
                 group.leave()
             }
@@ -353,6 +368,10 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func dailySums(_ id: HKQuantityTypeIdentifier, unit: HKUnit, start: Date, end: Date, completion: @escaping ([String: Double]) -> Void) {
+        dailyStats(id, unit: unit, options: .cumulativeSum, start: start, end: end, completion: completion)
+    }
+
+    private func dailyStats(_ id: HKQuantityTypeIdentifier, unit: HKUnit, options: HKStatisticsOptions, start: Date, end: Date, completion: @escaping ([String: Double]) -> Void) {
         guard let type = HKObjectType.quantityType(forIdentifier: id) else {
             completion([:])
             return
@@ -363,15 +382,16 @@ public class FitHealthPlugin: CAPPlugin, CAPBridgedPlugin {
         let query = HKStatisticsCollectionQuery(
             quantityType: type,
             quantitySamplePredicate: predicate,
-            options: .cumulativeSum,
+            options: options,
             anchorDate: start,
             intervalComponents: interval
         )
         query.initialResultsHandler = { _, results, _ in
             var out: [String: Double] = [:]
             results?.enumerateStatistics(from: start, to: end) { statistics, _ in
-                if let sum = statistics.sumQuantity() {
-                    out[self.dayFormatter.string(from: statistics.startDate)] = sum.doubleValue(for: unit)
+                let quantity = options.contains(.discreteAverage) ? statistics.averageQuantity() : statistics.sumQuantity()
+                if let value = quantity {
+                    out[self.dayFormatter.string(from: statistics.startDate)] = value.doubleValue(for: unit)
                 }
             }
             completion(out)

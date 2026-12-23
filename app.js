@@ -2759,6 +2759,10 @@ function buildHealthKitRecord(day, weekStart) {
   };
   const weightKg = positive(day.weightKg, 1);
   const sleepHours = positive(day.sleepHours, 1);
+  const inRange = (value, min, max, digits = 0) => {
+    const number = positive(value, digits);
+    return number && number >= min && number <= max ? number : null;
+  };
   const record = {
     date,
     moveKcal: positive(day.moveKcal),
@@ -2775,12 +2779,15 @@ function buildHealthKitRecord(day, weekStart) {
       .slice(0, 8),
     weightKg: weightKg && weightKg >= 25 && weightKg <= 350 ? weightKg : null,
     sleepHours: sleepHours && sleepHours <= 16 ? sleepHours : null,
+    restingHr: inRange(day.restingHr, 30, 150),
+    hrv: inRange(day.hrv, 5, 300),
+    vo2max: inRange(day.vo2max, 10, 95, 1),
     source: "healthkit",
     // U bilans ulaze samo treninzi; promena pravila menja potpis, pa se
     // stari dani (gde je upisan ceo Move) ponovo primene.
     burnRule: "workouts",
   };
-  const hasAny = ["moveKcal", "exerciseMin", "standHours", "steps", "distanceKm", "weightKg", "sleepHours"].some((key) => record[key] != null) || record.workouts.length > 0;
+  const hasAny = ["moveKcal", "exerciseMin", "standHours", "steps", "distanceKm", "weightKg", "sleepHours", "restingHr", "hrv", "vo2max"].some((key) => record[key] != null) || record.workouts.length > 0;
   return hasAny ? record : null;
 }
 
@@ -2844,7 +2851,8 @@ function writeWeightToHealth(measurement) {
 
 // Nove dozvole (puls za trčanje, upis težine) traže jedno novo pitanje onima
 // koji su Zdravlje povezali ranije. iOS pokaže samo ono što još nije odobreno.
-const HEALTHKIT_AUTH_VERSION = "2";
+// 3: puls u mirovanju, HRV i VO2 max (kartica Oporavak).
+const HEALTHKIT_AUTH_VERSION = "3";
 async function upgradeHealthKitAuthorization() {
   if (!isHealthKitConnected()) return;
   let current = "";
@@ -2861,7 +2869,8 @@ async function upgradeHealthKitAuthorization() {
     } catch (error) {
       /* pitaće ponovo sledeći put */
     }
-    syncHealthKit({ days: 14, manual: true });
+    // Mesec unazad, da Oporavak odmah ima svoj prosek.
+    syncHealthKit({ days: 31, manual: true });
   }
 }
 
@@ -13171,7 +13180,7 @@ function renderHealthKitActivitySection() {
       <p class="footer-note plan-activity-intro">${
         connected
           ? "Koraci, treninzi, vežbanje, san i težina stižu sami iz Zdravlja, i dok je aplikacija zatvorena. U dnevni bilans ulaze samo kalorije treninga (teretana, trčanje…), ne hodanje kroz dan; na danima gde si upisao kalorije po sekcijama važi tvoj zbir."
-          : "Poveži Apple Zdravlje (Health) i dnevni pregled se popunjava sam: koraci, aktivne kalorije, vežbanje, stajanje, san, težina i treninzi sa sata. Fit Tracker samo čita, ništa ne upisuje u Zdravlje."
+          : "Poveži Apple Zdravlje (Health) i dnevni pregled se popunjava sam: koraci, aktivne kalorije, vežbanje, stajanje, san, težina, treninzi i oporavak (puls u mirovanju, HRV) sa sata. U Zdravlje se upisuje samo težina koju uneseš."
       }</p>
       ${
         connected
@@ -19070,7 +19079,7 @@ function renderAccountSection() {
           tone: "#ff375f",
                 text: isHealthKitConnected()
                   ? "Povezano. Koraci, treninzi, vežbanje, san, težina i trčanja stižu sami. Težina koju upišeš ovde ide i u Zdravlje."
-                  : "Koraci, treninzi, vežbanje, san, težina i trčanja iz Zdravlja, bez ručnog unosa.",
+                  : "Koraci, treninzi, san, težina, trčanja i puls u mirovanju iz Zdravlja, bez ručnog unosa.",
                 actions: isHealthKitConnected()
                   ? `<button class="ghost-button button-with-icon" type="button" data-action="sync-health">${renderButtonContent("Osveži", "refresh")}</button>
                      <button class="ghost-button" type="button" data-action="disconnect-health">Odvoji</button>`
@@ -19653,6 +19662,163 @@ function getWeightRangePoints(all, range) {
 
 function niceWeightStep(span) {
   return [0.5, 1, 2, 2.5, 5, 10, 20].find((step) => span / step <= 4) || 50;
+}
+
+function shiftDateValue(dateValue, days) {
+  const date = getDateValueAsLocalDate(dateValue) || new Date();
+  date.setDate(date.getDate() + days);
+  return getLocalDateInputValue(date);
+}
+
+// ---- Oporavak (puls u mirovanju, HRV, VO2 max sa sata) ----
+// Poređenje sa sopstvenim prosekom za prethodnih 28 dana, ne sa normama:
+// puls u mirovanju 5+ iznad proseka ili HRV 20 % ispod znači da je telo
+// opterećenije nego inače. Nije medicinska procena.
+const RECOVERY_MIN_DAYS = 5;
+
+function getRecoverySeries(field, days = 42) {
+  const records = store.activityByDate && typeof store.activityByDate === "object" ? store.activityByDate : {};
+  const today = getTodayDateValue();
+  const start = shiftDateValue(today, -(days - 1));
+  return Object.keys(records)
+    .filter((date) => date >= start && date <= today && toNumber(records[date]?.[field]) > 0)
+    .sort()
+    .map((date) => ({ date, value: toNumber(records[date][field]) }));
+}
+
+function summarizeRecoveryMetric(field) {
+  const series = getRecoverySeries(field);
+  if (!series.length) return null;
+  const latest = series[series.length - 1];
+  const baseStart = shiftDateValue(latest.date, -28);
+  const base = series.filter((point) => point.date < latest.date && point.date >= baseStart);
+  const average = base.length ? base.reduce((sum, point) => sum + point.value, 0) / base.length : null;
+  return {
+    latest,
+    series,
+    baseDays: base.length,
+    average,
+    delta: average != null && base.length >= RECOVERY_MIN_DAYS ? latest.value - average : null,
+  };
+}
+
+function getRecoveryState(rest, hrv) {
+  const restDelta = rest?.delta;
+  const hrvRatio = hrv?.delta != null && hrv.average ? hrv.delta / hrv.average : null;
+  if (restDelta == null && hrvRatio == null) return null;
+  const strained = (restDelta != null && restDelta >= 5) || (hrvRatio != null && hrvRatio <= -0.2);
+  const fresh = !strained && ((restDelta != null && restDelta <= -2) || (hrvRatio != null && hrvRatio >= 0.1));
+  if (strained) {
+    return { tone: "strain", label: "Lakše danas", detail: "Puls ili HRV su lošiji od tvog proseka. Lakši trening, više sna i vode." };
+  }
+  if (fresh) {
+    return { tone: "fresh", label: "Spreman", detail: "Oporavljen si bolje nego inače. Dobar dan za jači trening." };
+  }
+  return { tone: "steady", label: "Kao obično", detail: "Vrednosti su u okviru tvog proseka." };
+}
+
+function renderRecoverySparkline(series) {
+  const points = series.slice(-14);
+  if (points.length < 2) return "";
+  const values = points.map((point) => point.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = Math.max(1, max - min);
+  const coords = points.map((point, index) => {
+    const x = (index / (points.length - 1)) * 100;
+    const y = 30 - ((point.value - min) / span) * 26 - 2;
+    return [x, y];
+  });
+  const line = coords.map(([x, y], index) => `${index ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+  const [lastX, lastY] = coords[coords.length - 1];
+  return `
+    <div class="recov-spark-box">
+      <svg class="recov-spark" viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <path d="${line} L100 32 L0 32 Z" class="recov-spark-area"/>
+        <path d="${line}" class="recov-spark-line" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <span class="recov-spark-dot" style="left:${lastX.toFixed(1)}%;top:${((lastY / 32) * 100).toFixed(1)}%"></span>
+    </div>`;
+}
+
+function formatRecoveryDelta(delta, unit, betterWhenLower, digits = 0) {
+  if (delta == null) return `<span class="recov-delta is-muted">skupljam prosek</span>`;
+  const rounded = roundValue(delta, digits);
+  if (Math.abs(rounded) < (digits ? 0.1 : 1)) return `<span class="recov-delta is-even">kao prosek</span>`;
+  const good = betterWhenLower ? rounded < 0 : rounded > 0;
+  return `<span class="recov-delta ${good ? "is-good" : "is-bad"}">${formatDecimal(Math.abs(rounded), digits)} ${rounded > 0 ? "iznad" : "ispod"} proseka</span>`;
+}
+
+function renderRecoveryCard() {
+  const rest = summarizeRecoveryMetric("restingHr");
+  const hrv = summarizeRecoveryMetric("hrv");
+  const vo2 = summarizeRecoveryMetric("vo2max");
+  if (!rest && !hrv && !vo2) {
+    if (!isHealthKitConnected()) return "";
+    return `
+      <section class="recov-card is-empty">
+        <div class="recov-head"><h3>${phIcon("heart", "fill")} Oporavak</h3></div>
+        <p class="recov-note">Kad Apple Watch zabeleži puls u mirovanju i HRV (obično posle prve noći sa satom), ovde vidiš kako se oporavljaš.</p>
+      </section>`;
+  }
+  const status = getRecoveryState(rest, hrv);
+  const collecting = Math.max(rest?.baseDays || 0, hrv?.baseDays || 0);
+  const latestDate = [rest, hrv, vo2].filter(Boolean).map((metric) => metric.latest.date).sort().pop();
+  const when = latestDate === getTodayDateValue() ? "danas" : latestDate === shiftDateValue(getTodayDateValue(), -1) ? "juče" : formatChartDate(latestDate);
+  const vo2Trend = vo2 && vo2.series.length > 1 ? vo2.latest.value - vo2.series[0].value : null;
+  const tile = (label, metric, unit, betterWhenLower, digits = 0) =>
+    metric
+      ? `<div class="recov-tile">
+          <span class="recov-tile-label">${label}</span>
+          <span class="recov-tile-value"><strong>${formatDecimal(metric.latest.value, digits)}</strong> ${unit}</span>
+          ${formatRecoveryDelta(metric.delta, unit, betterWhenLower, digits)}
+        </div>`
+      : "";
+  return `
+    <section class="recov-card ${status ? `is-${status.tone}` : ""}" aria-label="Oporavak">
+      <div class="recov-head">
+        <h3>${phIcon("heart", "fill")} Oporavak</h3>
+        <span class="recov-when">${escapeHtml(when)}</span>
+      </div>
+      ${
+        status
+          ? `<div class="recov-status"><span class="recov-status-pill">${status.label}</span><p>${status.detail}</p></div>`
+          : `<div class="recov-status"><span class="recov-status-pill">Skupljam podatke</span><p>Još ${Math.max(1, RECOVERY_MIN_DAYS - collecting)} ${Math.max(1, RECOVERY_MIN_DAYS - collecting) === 1 ? "dan" : "dana"} sa satom pa poredim sa tvojim prosekom.</p></div>`
+      }
+      ${rest ? `<div class="recov-spark-wrap"><span>Puls u mirovanju, 14 dana</span>${renderRecoverySparkline(rest.series)}</div>` : ""}
+      <div class="recov-tiles">
+        ${tile("Puls u miru", rest, "bpm", true)}
+        ${tile("HRV", hrv, "ms", false)}
+        ${
+          vo2
+            ? `<div class="recov-tile">
+                <span class="recov-tile-label">VO₂ max</span>
+                <span class="recov-tile-value"><strong>${formatDecimal(vo2.latest.value, 1)}</strong></span>
+                ${vo2Trend != null && Math.abs(vo2Trend) >= 0.1 ? `<span class="recov-delta ${vo2Trend > 0 ? "is-good" : "is-bad"}">${vo2Trend > 0 ? "+" : "−"}${formatDecimal(Math.abs(vo2Trend), 1)} za 6 ned.</span>` : `<span class="recov-delta is-even">kondicija</span>`}
+              </div>`
+            : ""
+        }
+      </div>
+      <p class="recov-note">Poređenje sa tvojim prosekom za poslednje 4 nedelje, iz Apple Zdravlja. Nije medicinska procena.</p>
+    </section>`;
+}
+
+// Demo nalog: primer vrednosti oporavka da se kartica vidi.
+function seedDemoRecovery(targetStore) {
+  if (!isDemoAccount()) return false;
+  targetStore.activityByDate = targetStore.activityByDate && typeof targetStore.activityByDate === "object" ? targetStore.activityByDate : {};
+  const records = targetStore.activityByDate;
+  if (Object.values(records).some((record) => toNumber(record?.restingHr) > 0)) return false;
+  const today = getTodayDateValue();
+  for (let offset = 27; offset >= 0; offset -= 1) {
+    const date = shiftDateValue(today, -offset);
+    const wave = Math.sin(offset * 1.3) * 1.6;
+    const restingHr = Math.round(58 + wave + (offset === 0 ? -2 : 0));
+    const hrv = Math.round(46 - wave * 3 + (offset === 0 ? 7 : 0));
+    const vo2max = roundValue(41.2 + (27 - offset) * 0.04, 1);
+    records[date] = { ...(records[date] || { date, workouts: [], source: "demo" }), restingHr, hrv, vo2max };
+  }
+  return true;
 }
 
 function renderWeightChartCard() {
@@ -21597,6 +21763,7 @@ function renderProgressTab() {
     <div class="progress-overview-grid">
       <div class="progress-overview-col">
         ${renderWeightChartCard()}
+        ${renderRecoveryCard()}
         ${renderInsightsSection()}
         ${renderProgressSummary(summary)}
       </div>
@@ -29331,7 +29498,8 @@ onAuthStateChanged(firebaseAuth, async (user) => {
     const mirrored = mirrorSingleTrackPlan(store);
     const seeded = seedDemoHistory(store);
     const extras = seedDemoExtras(store);
-    if (mirrored || seeded || extras) {
+    const recovery = seedDemoRecovery(store);
+    if (mirrored || seeded || extras || recovery) {
       persist();
     }
   }

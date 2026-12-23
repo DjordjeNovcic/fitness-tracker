@@ -37,7 +37,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Face ID otključava Fit Tracker kad uključiš zaključavanje aplikacije.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Fit Tracker čita korake, aktivne kalorije, vežbanje, stajanje, san, težinu i treninge iz Zdravlja, da bi ih prikazao u dnevnom pregledu i uračunao u kalorijski bilans. Ništa ne upisuje u Zdravlje.</string>
+	<string>Fit Tracker čita korake, aktivne kalorije, vežbanje, stajanje, san, težinu, treninge, puls u mirovanju, HRV i VO2 max iz Zdravlja, da bi ih prikazao u dnevnom pregledu, oporavku i kalorijskom bilansu.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Fit Tracker upisuje u Zdravlje samo težinu koju sam uneseš u aplikaciju, da bi bila na jednom mestu.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
