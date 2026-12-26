@@ -25463,3 +25463,199 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
 :root[data-theme] .app-main :is(section.section, .plan-meals-section > .stack, .help-note-body) {
   border-color: transparent;
 }
+
+/* ==========================================================================
+   Danas 3.1 — čvorište i jasne grupe.
+   Ispod prstenova: Trening i Rutina izabranog dana (dodir vodi na taj ekran),
+   pa Obroci, pa „Aktivnost i telo“, pa „Još“. Svaka grupa ima svoj naslov.
+   ========================================================================== */
+.today-hub {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 2px 0 4px;
+}
+.today-hub-card {
+  --hub: var(--accent);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  min-height: 108px;
+  padding: 12px 14px 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--ft-card-shadow);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.25, 1, 0.5, 1);
+}
+.today-hub-card:active { transform: scale(0.97); }
+.today-hub-card--training { --hub: #E8590C; }
+.today-hub-card--routine { --hub: #2F9E5B; }
+:root[data-theme="dark"] .today-hub-card--training { --hub: #FF9F5A; }
+:root[data-theme="dark"] .today-hub-card--routine { --hub: #5FD890; }
+.today-hub-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.today-hub-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--hub) 16%, transparent);
+  color: var(--hub);
+}
+.today-hub-icon svg { width: 18px; height: 18px; }
+.today-hub-card.is-done .today-hub-icon { background: var(--hub); color: var(--surface); }
+.today-hub-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.today-hub-chevron { flex: none; width: 13px; height: 13px; color: var(--text-tertiary); }
+.today-hub-title {
+  display: block;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.today-hub-sub {
+  display: block;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.today-hub-bar {
+  display: block;
+  height: 4px;
+  margin-top: auto;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hub) 16%, transparent);
+  overflow: hidden;
+}
+.today-hub-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hub);
+  transition: width 0.5s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* Naslovi grupa na Danas: isti rang kao „Obroci“. */
+:root[data-theme] .app-main .today-group-title {
+  margin: 14px 2px 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+:root[data-theme] .today-col > .today-group-title--more { order: 3; margin-bottom: calc(-1 * var(--ft-space-4) + 10px); }
+:root[data-theme] .today-metrics > .today-group-title { margin-bottom: 2px; }
+@media (min-width: 1024px) {
+  :root[data-theme] .app-main .today-group-title--more { display: none; }
+}
+:root[data-theme] .app-main .plan-meals-section > .section-header h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* „Još“: svaka stavka ima svoju ikonicu u boji, kao Podešavanja na iOS-u. */
+.today-more-icon {
+  --more: var(--accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-right: 12px;
+  border-radius: 9px;
+  background: var(--more);
+  color: #fff;
+}
+.today-more-icon svg { width: 18px; height: 18px; }
+.today-more-icon--tools { --more: #5E5CE6; }
+.today-more-icon--supplements { --more: #F59F0A; }
+.today-more-icon--health { --more: #FF375F; }
+.today-more-icon--shopping { --more: #30A46C; }
+:root[data-theme] .app-main .today-layout .section-disclosure { align-items: center; }
+:root[data-theme] .app-main .today-layout .section-disclosure > .section-disclosure-copy { flex: 1 1 auto; min-width: 0; }
+:root[data-theme] .app-main .plan-activity-section > summary { align-items: center; }
+:root[data-theme] .app-main .plan-activity-section > summary .form-collapse-title { flex: 1 1 auto; }
+
+/* Aktivnost sa sata: kretanje, vežbanje, stajanje u bojama Apple prstenova. */
+.today-activity {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: var(--ft-card-radius, 22px);
+  background: var(--surface);
+  box-shadow: var(--ft-card-shadow);
+}
+.today-activity-item {
+  --act: #E3264E;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 14px 13px;
+}
+.today-activity-item + .today-activity-item { box-shadow: -0.5px 0 0 var(--ios-hairline, var(--line)); }
+.today-activity-item--exercise { --act: #3F9B0B; }
+.today-activity-item--stand { --act: #0A93A8; }
+:root[data-theme="dark"] .today-activity-item { --act: #FF375F; }
+:root[data-theme="dark"] .today-activity-item--exercise { --act: #A4F03C; }
+:root[data-theme="dark"] .today-activity-item--stand { --act: #40E0F0; }
+.today-activity-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.today-activity-dot {
+  width: 9px;
+  height: 9px;
+  border: 2.5px solid var(--act);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.today-activity-value {
+  font-family: ui-rounded, "SF Pro Rounded", var(--ft-font);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--act);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.today-activity-unit { font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+/* „Još“: bez okvira oko otvorene stavke, tanka linija između stavki
+   (uvučena do teksta, kao u iOS listama). */
+:root[data-theme] main .today-layout .today-extras > details.section { border-color: transparent; }
+@media (max-width: 1023px) {
+  :root[data-theme] main .today-layout .today-extras > .section.section.section {
+    background-image: linear-gradient(var(--ios-hairline), var(--ios-hairline));
+    background-repeat: no-repeat;
+    background-position: right top;
+    background-size: calc(100% - 60px) 0.5px;
+  }
+}

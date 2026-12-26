@@ -12423,6 +12423,7 @@ function renderPlanSupplementsSection() {
         data-action="toggle-plan-supplements"
         aria-expanded="${isPlanSupplementsExpanded()}"
       >
+        <span class="today-more-icon today-more-icon--supplements" aria-hidden="true">${phIcon("sparkle", "fill")}</span>
         <div class="section-disclosure-copy">
           <h2>Vitamini i suplementi</h2>
           <p>${
@@ -13006,6 +13007,7 @@ function renderPlanGlanceRows() {
     renderPlanSleepTile(logDate),
   ].filter(Boolean);
   return `
+    ${renderTodayActivityStrip(logDate)}
     <div class="today-tiles">${tiles.join("")}</div>
     <div class="today-rows">
       ${renderPlanTrainingBurnRow()}
@@ -13225,6 +13227,7 @@ function renderHealthKitActivitySection() {
   return `
     <details class="section form-collapse form-collapse--view plan-activity-section plan-health-section" open>
       <summary>
+        <span class="today-more-icon today-more-icon--health" aria-hidden="true">${phIcon("heart", "fill")}</span>
         <span class="form-collapse-title">Apple Zdravlje${logDate && !isToday ? ` <span class="health-day-tag">· ${escapeHtml(getPlanLogDayPhrase(logDate) === "juče" ? "juče" : dayName)}</span>` : ""}</span>
         ${activity?.moveKcal != null ? `<span class="pill strong">${activity.moveKcal} kcal</span>` : ""}
         <span class="form-collapse-icon form-collapse-icon--chevron" aria-hidden="true">${renderChevronIcon(false)}</span>
@@ -13299,6 +13302,7 @@ function renderPlanActivitySection() {
   return `
     <details class="section form-collapse form-collapse--view plan-activity-section" ${hasActivity ? "open" : ""}>
       <summary>
+        <span class="today-more-icon today-more-icon--health" aria-hidden="true">${phIcon("heart", "fill")}</span>
         <span class="form-collapse-title">Aktivnost sa sata</span>
         ${hasActivity && activity.moveKcal != null ? `<span class="pill strong">${activity.moveKcal} kcal</span>` : ""}
         <span class="form-collapse-icon form-collapse-icon--chevron" aria-hidden="true">${renderChevronIcon(false)}</span>
@@ -13540,6 +13544,7 @@ function renderPlanShoppingSection() {
   return `
     <section class="section plan-shopping-section ${state.shoppingExpanded ? "is-expanded" : "is-collapsed"}">
       <button class="section-disclosure" type="button" data-action="toggle-plan-shopping" aria-expanded="${state.shoppingExpanded}">
+        <span class="today-more-icon today-more-icon--shopping" aria-hidden="true">${phIcon("foods", "fill")}</span>
         <div class="section-disclosure-copy">
           <h2>Lista za kupovinu</h2>
           <p>${activeItems.length ? `${activeItems.length} ${srPlural(activeItems.length, "namirnica", "namirnice", "namirnica")} iz plana za ${getWeekTrackAccusative(state.selectedWeekTrack)}.` : "Dodaj namirnice u plan pa će se ovde sabrati."}</p>
@@ -13932,8 +13937,8 @@ function renderTodaySummary({ calorieGoal, ringFacts, plannedKcal, trainingBurn,
       : "kcal u planu"
     : diary
       ? over
-        ? `kcal preko cilja od ${calorieGoal}`
-        : `kcal preostalo od ${calorieGoal}`
+        ? `kcal preko cilja`
+        : `kcal preostalo`
       : over
         ? `kcal plan preko cilja`
         : `kcal slobodno u planu`;
@@ -14336,6 +14341,79 @@ function renderMenuPresetsTool() {
         </div>`;
 }
 
+// Aktivnost sa sata (Apple Zdravlje) za dan na ekranu: kretanje, vežbanje i
+// stajanje u bojama Apple prstenova. Samo kad sat ima podatke za taj dan.
+function renderTodayActivityStrip(dateValue) {
+  const activity = dateValue ? getActivityForDate(dateValue) : null;
+  if (!activity) {
+    return "";
+  }
+  const items = [
+    activity.moveKcal != null ? { key: "move", label: "Kretanje", value: Math.round(toNumber(activity.moveKcal)).toLocaleString("sr-RS"), unit: "kcal" } : null,
+    activity.exerciseMin != null ? { key: "exercise", label: "Vežbanje", value: Math.round(toNumber(activity.exerciseMin)), unit: "min" } : null,
+    activity.standHours != null ? { key: "stand", label: "Stajanje", value: Math.round(toNumber(activity.standHours)), unit: "h" } : null,
+  ].filter(Boolean);
+  if (!items.length) {
+    return "";
+  }
+  return `
+    <div class="today-activity" role="group" aria-label="Aktivnost sa sata">
+      ${items
+        .map(
+          (item) =>
+            `<div class="today-activity-item today-activity-item--${item.key}"><span class="today-activity-label"><span class="today-activity-dot" aria-hidden="true"></span>${item.label}</span><span class="today-activity-value">${item.value}<span class="today-activity-unit"> ${item.unit}</span></span></div>`
+        )
+        .join("")}
+    </div>`;
+}
+
+// Danas kao čvorište: trening i rutina izabranog dana na jedan dodir, sa
+// napretkom. Bez ovoga Danas je znao samo za hranu, a Trening i Rutina su
+// bili odvojeni svetovi.
+function renderTodayHub() {
+  const weekday = state.selectedWeekday;
+  const templates = getTrainingForDay(weekday);
+  const exerciseTotal = templates.reduce((count, template) => count + template.exercises.length, 0);
+  const exerciseDone = templates.reduce((count, template) => count + getTrainingTemplateCompletionCount(template, weekday).completedCount, 0);
+  const trainingDone = exerciseTotal > 0 && exerciseDone >= exerciseTotal;
+  const routine = getRoutineSummaryForDay(weekday);
+  const routineDone = routine.totalItems > 0 && routine.doneItems >= routine.totalItems;
+  const card = ({ key, tab, icon, label, title, sub, pct, done }) => `
+      <button class="today-hub-card today-hub-card--${key}${done ? " is-done" : ""}" type="button" data-action="switch-tab" data-tab="${tab}" aria-label="${escapeHtml(`${label}: ${title}, ${sub}`)}">
+        <span class="today-hub-top">
+          <span class="today-hub-icon" aria-hidden="true">${phIcon(done ? "check" : icon, done ? "bold" : "fill")}</span>
+          <span class="today-hub-label">${label}</span>
+          ${phIcon("chevron-right", "bold", "today-hub-chevron")}
+        </span>
+        <strong class="today-hub-title">${escapeHtml(title)}</strong>
+        <span class="today-hub-sub">${escapeHtml(sub)}</span>
+        <span class="today-hub-bar" aria-hidden="true"><span style="width:${Math.min(100, Math.max(0, pct))}%"></span></span>
+      </button>`;
+  return `
+    <div class="today-hub">
+      ${card({
+        key: "training",
+        tab: "training",
+        icon: "training",
+        label: "Trening",
+        title: templates.length ? templates.map((template) => template.name).join(" + ") : "Dan odmora",
+        sub: templates.length ? (trainingDone ? "urađeno" : `${exerciseDone}/${exerciseTotal} ${srPlural(exerciseTotal, "vežba", "vežbe", "vežbi")}`) : "nema treninga u planu",
+        pct: exerciseTotal ? Math.round((exerciseDone / exerciseTotal) * 100) : 0,
+        done: trainingDone,
+      })}
+      ${card({
+        key: "routine",
+        tab: "routine",
+        icon: "routine",
+        label: "Rutina",
+        title: routine.totalItems ? (routineDone ? "Sve urađeno" : `Još ${routine.totalItems - routine.doneItems} ${srPlural(routine.totalItems - routine.doneItems, "stavka", "stavke", "stavki")}`) : "Navike i zadaci",
+        sub: routine.totalItems ? `${routine.doneItems}/${routine.totalItems} urađeno${routine.longestStreakDays ? ` · niz ${routine.longestStreakDays} d` : ""}` : "dodaj prvu naviku",
+        pct: routine.progress,
+        done: routineDone,
+      })}
+    </div>`;
+}
+
 function renderPlanTab(entries) {
   const groupedEntries = groupEntriesByMeal(entries);
   // Kafa se beleži po datumu, ne kao stavka nedeljnog šablona, pa se sabira
@@ -14385,6 +14463,8 @@ function renderPlanTab(entries) {
     ${(store.weeklyPlanEntries || []).length === 0 ? renderPlanWelcomeGuide(calorieGoal) : ""}
 
     ${renderTodayRemindersBanner()}
+
+    ${renderTodayHub()}
 
     <div class="today-layout">
     <div class="today-col today-col--main">
@@ -14602,6 +14682,7 @@ function renderPlanTab(entries) {
     </section>
 
 
+    <h2 class="today-group-title today-group-title--more">Još</h2>
     <section class="section plan-quick-section ${state.planQuickExpanded ? "is-expanded" : "is-collapsed"}">
       <button
         class="section-disclosure"
@@ -14609,6 +14690,7 @@ function renderPlanTab(entries) {
         data-action="toggle-plan-quick"
         aria-expanded="${state.planQuickExpanded}"
       >
+        <span class="today-more-icon today-more-icon--tools" aria-hidden="true">${phIcon("copy", "bold")}</span>
         <div class="section-disclosure-copy">
           <h2>Alati za plan</h2>
           <p>Jelovnici, kopiranje i brisanje dana.</p>
@@ -14690,7 +14772,7 @@ function renderPlanTab(entries) {
     </div>
     <div class="today-col today-col--side">
     <section class="today-metrics" aria-labelledby="today-metrics-title">
-      <h2 class="sr-only" id="today-metrics-title">Dnevne metrike</h2>
+      <h2 class="today-group-title" id="today-metrics-title">Aktivnost i telo</h2>
       ${renderPlanGlanceRows()}
     </section>
 
@@ -19934,7 +20016,13 @@ function seedDemoRecovery(targetStore) {
     const restingHr = Math.round(58 + wave + (offset === 0 ? -2 : 0));
     const hrv = Math.round(46 - wave * 3 + (offset === 0 ? 7 : 0));
     const vo2max = roundValue(41.2 + (27 - offset) * 0.04, 1);
-    records[date] = { ...(records[date] || { date, workouts: [], source: "demo" }), restingHr, hrv, vo2max };
+    records[date] = {
+      ...(records[date] || { date, workouts: [], source: "demo" }),
+      restingHr,
+      hrv,
+      vo2max,
+      ...(offset === 0 ? { moveKcal: 412, exerciseMin: 34, standHours: 9 } : {}),
+    };
   }
   return true;
 }
