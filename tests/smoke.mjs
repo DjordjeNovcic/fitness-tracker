@@ -466,6 +466,36 @@ async function checkNative() {
     if (!notify.water) fail(label, "voda nije zakazana sa dugmetom +250 ml");
     if (!/zakazano/.test(notify.status)) fail(label, `status obaveštenja: ${notify.status.trim()}`);
   }
+  // Podrška: poruke stižu u zadatom prozoru, bez ponavljanja, i ne probijaju
+  // iOS ograničenje od 64 zakazana obaveštenja.
+  const support = page.locator('input[data-path="support.on"]');
+  if (await support.count()) {
+    if (!(await support.isChecked())) await support.click({ force: true });
+    await page.waitForTimeout(2500);
+    const info = await page.evaluate(() => {
+      const all = window.__nativeCalls.filter((call) => call[1] === "schedule").at(-1)?.[2]?.notifications || [];
+      const mine = all.filter((item) => item.threadIdentifier === "podrska");
+      const minutes = mine.map((item) => { const at = new Date(item.schedule.at); return at.getHours() * 60 + at.getMinutes(); });
+      return {
+        total: all.length,
+        count: mine.length,
+        empty: mine.filter((item) => !item.body || !item.title).length,
+        unique: new Set(mine.map((item) => item.body)).size,
+        outside: minutes.filter((minute) => minute < 9 * 60 || minute > 20 * 60).length,
+        past: mine.filter((item) => new Date(item.schedule.at).getTime() <= Date.now()).length,
+        preview: document.querySelector("#support-preview-text")?.textContent || "",
+      };
+    });
+    if (info.count < 5 || info.count > 21) fail(label, `podrška: zakazano ${info.count} poruka`);
+    if (info.empty) fail(label, "podrška: poruka bez teksta ili naslova");
+    if (info.unique !== info.count) fail(label, `podrška: ponavljaju se poruke (${info.unique}/${info.count})`);
+    if (info.outside) fail(label, "podrška: poruka van prozora 09–20 h");
+    if (info.past) fail(label, "podrška: poruka zakazana u prošlosti");
+    if (info.total > 60) fail(label, `zakazano ${info.total} obaveštenja (iOS dozvoljava 64)`);
+    if (!info.preview) fail(label, "podrška: nema primera poruke u podešavanjima");
+  } else {
+    fail(label, "nema prekidača za poruke podrške");
+  }
   errors.forEach((message) => fail(label, `JS greška: ${message}`));
   await close();
   console.log(`  ✓ ${label}`);

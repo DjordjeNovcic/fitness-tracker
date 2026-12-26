@@ -986,6 +986,696 @@ function formatLeadLabel(minutes) {
   return minutes >= 60 ? `za ${formatDecimal(minutes / 60, 1)} h` : `za ${minutes} min`;
 }
 
+// --- Podrška: kratke poruke ohrabrenja ---------------------------------------
+// Jedna do tri poruke dnevno, u nasumičnom (ali za taj dan uvek istom) minutu
+// unutar zadatog prozora. Ton prati stanje: kad ide dobro stiže „zamah“, na
+// dan treninga „trening“, a posle dva dana bez otvaranja aplikacije samo blag
+// poziv nazad. Redosled kroz spisak je permutacija, pa se poruka ne ponavlja
+// dok se ne izređaju sve iz te grupe.
+// Spisak poruka podrške (originalne, bez citata i imena). Grupa „zamahTrening“
+// tvrdi da je trening odrađen, pa stiže samo kad jeste.
+const SUPPORT_MESSAGES = {
+  zamah: [
+    "Dobro ide. Ne traži više od sebe, samo još jedan ovakav dan.",
+    "Iza tebe je dobra nedelja. Sačuvaj taj ritam.",
+    "Plan se poštuje i to se vidi. Samo nastavi istim korakom.",
+    "Doslednost ne pravi buku, ali radi svoj posao. Kod tebe radi.",
+    "Ovo što sada gradiš ne nastaje slučajno. Nastaje iz dana u dan.",
+    "Tiho, bez pompe, stvari dolaze na svoje mesto. Lepo je to videti.",
+    "Ritam je uhvaćen. Sad ga samo treba čuvati.",
+    "Niz dobrih dana nije sreća. To je izbor koji se ponavlja.",
+    "Svaki upisan obrok je mali dokaz da ti je stalo.",
+    "Nema potrebe da ubrzavaš. Ovaj tempo te već vodi kuda treba.",
+    "Ide ti. Vraćaš se planu svakog dana, i to je cela veština.",
+    "Rad se sabira i kad ga niko ne vidi. Tvoj se sabira lepo.",
+    "Navika se polako prima. Još malo, pa neće tražiti napor.",
+    "Poslednjih dana plan i ti idete ruku pod ruku. Neka tako ostane.",
+    "Trud ovih dana zaslužuje jedno mirno bravo.",
+    "Kad ide dobro, najvažnije je ne komplikovati. Samo ponovi.",
+    "Zamah je tu. Ne moraš ga gurati, dovoljno je da ga čuvaš.",
+    "Stvari se slažu jer ih slažeš ti, dan po dan.",
+    "Ovakve nedelje prave razliku koja se vidi tek kasnije.",
+    "Mirno i uredno. Tako se stiže daleko.",
+    "Disciplina ti ovih dana deluje prirodno. To je veliki korak.",
+    "Lepo je kad se plan i dan poklope. Kod tebe se poklapaju.",
+    "Odrađeno je sve što je bilo u planu. Ostaje samo dobar odmor.",
+    "Tvoj ritam je dobar. Veruj mu.",
+    "Postojanost je retka. Ovih dana je imaš.",
+    "Sve što je upisano ove nedelje govori isto: ozbiljno se radi.",
+    "Dan za danom, bez preskakanja. To je cela tajna.",
+    "Ovakav niz zaslužuje malo ponosa. Tihog, ali s razlogom.",
+    "Jednom ukorenjena navika nosi i kad volja zakaže. Tvoja se ukorenjuje.",
+    "Vidi se red u tvojim danima. Red je početak svega dobrog.",
+    "Nastavi baš ovako. Ništa ne treba dodavati.",
+    "Ono što radiš ovih dana, radiš za sebe od sutra. I radiš dobro.",
+    "Lako je početi. Ostati je veština, a ti je upravo vežbaš.",
+    "Polako prestaje da bude napor i postaje deo dana. To je dobar znak.",
+    "Obrok po obrok, trening po trening. Slika se sklapa.",
+    "Brojke su samo trag. Pravi rezultat je to što se pojavljuješ.",
+    "Drži ovaj pravac. Ne mora brže, samo dalje.",
+    "Za ovakav tempo ne treba motivacija. Dovoljna je navika koju već imaš.",
+    "Uredni dani se ne primećuju odmah, ali se pamte dugo.",
+    "Tako se to radi: bez drame, bez preskakanja, redom.",
+    "Jedan dobar dan je slučaj. Više njih zaredom je karakter.",
+    "Ima nečeg umirujućeg u danu koji ide po planu. Uživaj u tome.",
+    "Snaga nije u velikim potezima. U ovome je što radiš svakog dana.",
+    "Pogledaj svoju nedelju. To je rad koji govori sam za sebe.",
+    "Vredi zastati na trenutak i priznati sebi: ovo ide dobro.",
+    "Korak koji praviš danas naslanja se na jučerašnji. Tako raste zamah.",
+    "Što duže traje, to manje košta. Navika počinje da radi za tebe.",
+    "Nije ovo slučajnost. Ovo je posledica tvojih malih odluka.",
+    "Mali izbori ovih dana idu u dobrom pravcu. Nastavi da ih biraš.",
+    "Tvoja doslednost je glasnija od svake motivacije.",
+    "Ovih dana ne tražiš savršenstvo, nego držiš ritam. Zato i ide.",
+    "Dobar period se ne čuva stezanjem, nego ponavljanjem.",
+    "Sačuvaj ovaj osećaj. Dobro će doći za neki teži dan.",
+    "Sa svakim odrađenim danom, sledeći je malo lakši.",
+    "Uhodan dan je miran dan. Tebi to sada polazi za rukom.",
+    "Još jedan dan po planu. Ne zvuči veliko, a jeste.",
+    "Trenutno radiš ono najteže: ostaješ u ritmu i kad nije zanimljivo.",
+    "Bez velikih reči: ovo što radiš je dobro.",
+    "Napredak voli mir i ponavljanje. Daješ mu oba.",
+    "Prava stvar na pravom mestu, već danima. Samo tako.",
+    "Verovati sebi lakše je kad iza reči stoje dani. Iza tvojih stoje.",
+    "Čuvaj ono što ide dobro. Ne mora se menjati ono što radi.",
+    "Tempo je tvoj, i dobar je. Ne poredi ga ni sa čim.",
+    "Koliko god da je dan pun obaveza, plan ostaje na mestu. To je zrelost.",
+    "Ovako izgleda ozbiljan rad: obično, mirno, svakog dana.",
+    "Vreme sada radi za tebe. Daj mu samo još ovakvih dana.",
+    "Između želje i rezultata stoji ponavljanje. Ti ga upravo živiš.",
+    "Malo po malo, postaje ti ovo normalno. I to je pobeda.",
+    "Pohvala za ono dosadno, a važno: priprema, upis, red.",
+    "Dobra nedelja se pravi od običnih dobrih dana. Ovaj je jedan od njih.",
+    "Sad kad ide, ne traži razlog da menjaš. Traži način da ponoviš.",
+    "Telo pamti svaki trening, a glava svaki održan dogovor sa sobom.",
+    "Dogovor sa sobom se poštuje. To gradi poverenje koje ostaje.",
+    "Stabilno je bolje od spektakularnog. Kod tebe je stabilno.",
+    "Glavni posao je već obavljen: navika postoji. Sad je samo neguj.",
+    "Ponavljanje je dosadno samo spolja. Iznutra se gradi nešto ozbiljno.",
+    "Trenutak za kratko priznanje: lepo se drži plan ovih dana.",
+    "Kontinuitet je tvoja najjača karta. Igraš je kako treba.",
+    "Znaš šta radiš i radiš to redovno. Više od toga ne treba.",
+    "Uloženo se ne gubi. Svaki ovakav dan ostaje na tvojoj strani.",
+    "Neka te ne zavara to što deluje obično. Ovako izgleda napredak.",
+    "Odluke ovih dana donosiš mirno. Vidi se po svemu što je upisano.",
+    "Teže je bilo na početku. Sada te nosi ono što je već izgrađeno.",
+    "Ovo je tvoj rad i tvoj ritam. Čuvaj ga kao nešto vredno.",
+    "Redovnost je najtiši oblik snage. Imaš je.",
+    "Hvala ti što ne preskačeš sebe. To se retko kaže, a važno je.",
+    "Sitnice su na mestu: voda, obroci, trening. Od toga je sve sačinjeno.",
+    "Stigao je još jedan miran, uredan dan. Takvi dani čine razliku.",
+    "Osećaj da ide dobro nije varka. Iza njega stoji tvoj rad.",
+    "Prošla nedelja je bila temelj. Ova je sprat više.",
+    "Na dobrom si putu, a put je duži od jedne nedelje. Idi mirno.",
+    "Jasno je da ti je stalo. Vidi se po tome kako provodiš dane.",
+    "Držanje plana kad niko ne gleda je prava mera discipline.",
+    "Volja te je pokrenula, a navika te sada vodi. Dobra smena.",
+    "Izgradnja traje, ali temelji su ti sada čvrsti.",
+    "Lagano, sigurno, redom. Tvoj način očigledno radi.",
+    "Novi plan ti ne treba. Treba ti još ovakvih nedelja.",
+    "Budi fer prema sebi: ovo što radiš nije malo.",
+    "Zadrži ovaj mir. On je znak da stvari idu kako treba.",
+    "Tvoji dani imaju pravac. To je više nego što se čini.",
+    "Samo da znaš: ovakav niz ne pravi se slučajno.",
+    "Rutina koju sada imaš vredi više od svakog naleta motivacije.",
+    "Kad se osvrneš, videćeš da su baš ovi obični dani bili presudni.",
+    "Danas je dovoljno da uradiš ono što već radiš. Ništa novo.",
+    "Ovaj ritam nije došao sam. Doneli su ga tvoji izbori.",
+    "Dobar rad traži malo: da se ponovi. To ti ide od ruke.",
+    "Priznaj sebi ovaj napredak. Ne zbog hvale, nego zbog istine.",
+    "Stalo ti je, i to se vidi u onome što radiš, ne u onome što pričaš.",
+    "Jedna stvar ti sada ide na ruku: više ne počinješ od nule.",
+    "Od svih planova, najbolji je onaj koji se drži. Tvoj se drži.",
+    "Nedelja se lepo slaže. Još nekoliko mirnih dana i zaokružena je.",
+    "Najbolje što sada možeš jeste da ne menjaš ništa.",
+    "Miran korak, jasan pravac. Tako se prelaze velike razdaljine.",
+    "Izdržljivost se ne vidi u jednom danu, nego u nizu kao što je tvoj.",
+    "U redu je osetiti zadovoljstvo zbog ovakvih dana. Ima i zašto.",
+    "Upornost ti ne izgleda kao borba, nego kao red. Tako i treba.",
+    "Ko se ovako drži plana, ne zavisi od dobrog raspoloženja.",
+    "Lepa stvar kod zamaha: što ga duže imaš, lakše ga čuvaš.",
+    "Tačno ovako se gradi poverenje u sebe. Dan, pa još jedan.",
+    "Zapamti kako izgleda ovakva nedelja. To je tvoja mera.",
+    "Pravac je dobar, korak je stabilan. Nema šta da se popravlja.",
+    "Sve ide svojim tokom, a taj tok vodiš ti.",
+    "Bravo za strpljenje. Ono je teže od svakog treninga.",
+    "Vidljivo ili ne, nešto se menja. Tvoji dani to potvrđuju.",
+    "Ovako posložen dan olakšava sve ostalo. Vredi ga ponoviti.",
+    "Posle ovakve nedelje, odmor nije nagrada nego deo plana.",
+    "Malo svakog dana je više od mnogo ponekad. Kod tebe se to vidi.",
+    "Raduje ovakav niz. Mirno nastavi, ništa ne juri.",
+    "Uradi sutra isto što i danas. To je sav savet.",
+    "Zaista, ovo je dobar period. Dozvoli sebi da to primetiš.",
+    "Nekad je najveći uspeh to što se ništa ne prekida. Ovo je takvo vreme.",
+    "Ozbiljnost se ne vidi u velikim rečima, već u urednim danima kao što su tvoji."
+  ],
+  disciplina: [
+    "Zrno po zrno pogača, kamen po kamen palata.",
+    "Strpljen, spasen.",
+    "Tiha voda breg roni.",
+    "Ko čeka, dočeka.",
+    "Svaki početak je težak.",
+    "Što možeš danas, ne ostavljaj za sutra.",
+    "Posle kiše dolazi sunce.",
+    "Kako poseješ, tako ćeš i požnjeti.",
+    "Bolje ikad nego nikad.",
+    "Jutro je pametnije od večeri.",
+    "Ko rano rani, dve sreće grabi.",
+    "Čovek se uči dok je živ.",
+    "Dobar početak je pola posla.",
+    "Polako, ali sigurno.",
+    "Savršen dan ne postoji. Postoji sledeći dobar izbor.",
+    "Mali koraci nisu mala stvar. Od njih je sačinjen svaki dug put.",
+    "Disciplina nije strogost. To je briga o sebi koja ima raspored.",
+    "Motivacija dođe i prođe. Navika ostane da radi umesto nje.",
+    "Ne moraš sve odjednom. Dovoljno je ono što je sada na redu.",
+    "Strpljenje nije čekanje. To je rad bez žurbe.",
+    "Ono što radiš često, važnije je od onoga što radiš ponekad.",
+    "Dug put se ne prelazi brzinom, nego time što se ne staje.",
+    "Napredak retko izgleda kao napredak dok traje.",
+    "Jedan dobar izbor danas. To je cela strategija.",
+    "Navike se ne grade snagom volje, nego ponavljanjem u obične dane.",
+    "Rezultat kasni za radom. To ne znači da rad ne vredi.",
+    "Kad ne znaš odakle da kreneš, kreni od najmanje stvari.",
+    "Budi na svojoj strani. I kad ide sporo, naročito tada.",
+    "Sve veliko je nekada bilo malo i dosadno.",
+    "Tvoj plan ne traži savršenstvo. Traži da mu se vraćaš.",
+    "Doslednost je obećanje sebi koje se drži u malim stvarima.",
+    "Lako je kad se hoće. Važni su dani kad se baš i ne hoće.",
+    "Vrednost dana nije u tome koliko je bio lak, nego u onome što je urađeno.",
+    "Spor napredak je i dalje napredak.",
+    "Danas ne treba pobeda. Treba samo korak u dobrom pravcu.",
+    "Volja je varljiva. Zato postoji plan.",
+    "Ništa vredno ne nastaje preko noći, pa ni dobra navika.",
+    "Obični dani odlučuju. Posebni samo to potvrde.",
+    "Drvo ne raste brže ako ga vučeš. Raste ako ga zalivaš.",
+    "Ako je danas teško, smanji korak. Nemoj stati.",
+    "Rutina oslobađa. Manje odluka, više mira.",
+    "Promena se ne oseća svakog dana, ali se dešava svakog dana.",
+    "Od velike odluke važnija je mala radnja koja je prati.",
+    "Imaj strpljenja sa sobom. Učiš nešto što traje.",
+    "Izbor koji praviš sada, pravi i sledeći lakšim.",
+    "Cilj je daleko, ali sledeći korak je uvek blizu.",
+    "Trud koji se ne vidi i dalje se računa.",
+    "Dosadno i redovno pobeđuje uzbudljivo i povremeno.",
+    "Uspeh je uglavnom tih. Izgleda kao još jedan običan dan po planu.",
+    "Počni tamo gde jesi, sa onim što imaš.",
+    "Najbolji plan je onaj koji možeš da držiš i kad je dan loš.",
+    "Reka ne žuri, a stigne svuda.",
+    "Kontinuitet je važniji od intenziteta.",
+    "Želja za brzim rezultatom prolazi. Mirna upornost ostaje.",
+    "Pitanje nije koliko brzo, nego koliko dugo možeš ovako.",
+    "Jedna preskočena stvar ne ruši ništa. Važno je šta radiš posle.",
+    "Dan ne mora biti dobar da bi bio koristan.",
+    "Radi se za dugu stazu. Zato nema razloga za paniku na kratkoj.",
+    "Briga o sebi nije projekat sa rokom. To je način na koji živiš.",
+    "Vrati se osnovama: obrok, voda, kretanje, san.",
+    "Kamen po kamen. Niko ne zida krov pre temelja.",
+    "Poredi se samo sa sobom od juče, i to blago.",
+    "Loš dan je deo plana, samo ga niko ne upisuje unapred.",
+    "Ne čekaj da ti se radi. Kreni, pa će doći.",
+    "I mala doslednost je doslednost.",
+    "Zdrave navike ne traže herojstvo. Traže raspored.",
+    "Čuvaj ono malo što radiš redovno. To je tvoj temelj.",
+    "Veliki ciljevi se ostvaruju malim, pomalo dosadnim radnjama.",
+    "Samo danas. Sutra će imati svoje sutra.",
+    "Tamo gde ide pažnja, ide i napredak.",
+    "Pouzdanost prema sebi gradi se kao i prema drugima: održanom rečju.",
+    "Kad sumnjaš, uradi sledeću malu stvar.",
+    "Vreme svakako prolazi. Neka prolazi u dobrom pravcu.",
+    "Nisu svi dani za rekorde. Neki su samo za to da se ne odustane.",
+    "Stabilnost se ne oseća kao uzbuđenje. Oseća se kao mir.",
+    "Dobra navika je poklon koji sebi daješ svaki dan iznova.",
+    "To što je teško ne znači da ne ide. Često znači baš suprotno.",
+    "Bez žurbe. Ono što se gradi polako, duže traje.",
+    "Naći će se uvek razlog da se odloži. Nađi jedan da se počne.",
+    "Odluka se donosi jednom, a potvrđuje svakog dana.",
+    "Male pobede se ne slave bučno, ali se sabiraju.",
+    "Pravac je važniji od brzine.",
+    "Uvek možeš da počneš ispočetka, ali ne moraš. Samo nastavi odavde.",
+    "Greška je podatak, a ne presuda.",
+    "Tvoje telo ne traži savršenstvo. Traži redovnost i malo pažnje.",
+    "Nekad je disciplina to da uradiš manje, ali da ipak uradiš.",
+    "Ponavljanje je majka svake veštine, pa i ove.",
+    "Teško postaje lakše tek kad postane redovno.",
+    "Planiraj kao da ti je stalo, i oprosti sebi kao da ti je stalo.",
+    "Sitne stvari, rađene dugo, prestaju da budu sitne.",
+    "Kome se ne žuri, taj ređe posustaje.",
+    "Mir dolazi kad prestaneš da pregovaraš sa planom.",
+    "Stalo ti je do sebe. Neka se to vidi u jednoj maloj stvari danas.",
+    "Neka cilj bude veliki, a današnji zadatak mali.",
+    "Sporo? U redu je. Važno je da se kreće.",
+    "Prečica obično vodi nazad na početak. Redovan put stiže.",
+    "Snaga volje je kao mišić: raste kad se koristi umereno i redovno.",
+    "Izdrži dosadni deo. Tu se zapravo dešava promena.",
+    "Jednostavno je, ali nije lako. Zato vredi.",
+    "Bolji dan ti ne treba. Treba ti isti plan i malo strpljenja.",
+    "Pola puta je već to što se ne pitaš da li ćeš, nego kada ćeš.",
+    "Računa se sve što danas uradiš, pa i ono najmanje.",
+    "Ozbiljne promene izgledaju neozbiljno male dok traju.",
+    "Zadatak za danas je jednostavan: jedan pošten dan.",
+    "Nema loših početaka. Ima samo onih koji se nisu desili.",
+    "Budućnost se sastoji od današnjih sitnica.",
+    "Fokus na danas. Nedelja će se sama složiti.",
+    "Granica između želje i navike zove se ponavljanje.",
+    "Zid se ne preskače, nego se zida. Ciglu po ciglu.",
+    "Kad plan postane navika, prestaje da troši snagu.",
+    "Svaka navika je nekad bila odluka koja se nije pustila.",
+    "Umor prolazi, a ono što je urađeno ostaje.",
+    "Jasan plan štedi snagu. Ne moraš svaki put odlučivati iznova.",
+    "Daj vremenu vremena.",
+    "Postojanost je strpljenje koje hoda.",
+    "Nijedan dan nije izgubljen ako se u njemu uradi bar jedna dobra stvar.",
+    "Seti se zašto je sve ovo počelo. Taj razlog još važi.",
+    "Lakše je održavati nego počinjati iznova. Zato se drži malog.",
+    "Više vredi skroman plan koji se drži nego sjajan koji se napusti.",
+    "Prava promena je tiha. Primetiš je tek kad se osvrneš.",
+    "Radi ono što možeš, onda kada možeš. To je sasvim dovoljno.",
+    "Trenutno raspoloženje nije dobar savetnik. Plan jeste.",
+    "Oslonac nije motivacija, nego ono što radiš i bez nje.",
+    "Put se ne skraćuje brigom, nego hodanjem.",
+    "Ko ide svojim tempom, stiže na svoje mesto.",
+    "Pusti savršeno. Drži se dobrog.",
+    "Baš kad deluje da se ništa ne dešava, najviše se gradi.",
+    "Dovoljno dobro, dovoljno često. Tako se stiže.",
+    "Između sve i ništa postoji nešto. Tu se dešava napredak.",
+    "Stepenik po stepenik. Niko ne preskače sprat.",
+    "Uloži danas malo. Sutra će ti to značiti više nego što misliš.",
+    "Istrajnost je tiša od entuzijazma, ali stiže dalje.",
+    "Navika je odluka koju više ne moraš da donosiš.",
+    "Hrabrost je i u tome da nastaviš kad nije zanimljivo.",
+    "Brzina umori. Ritam odmara.",
+    "Tok je važniji od talasa. Ne brini za pojedinačan dan.",
+    "Šta je jedna mala stvar koju danas možeš da uradiš za sebe?",
+    "Koji je sledeći mali korak? Samo njega gledaj.",
+    "Upornost ne znači stiskanje zuba. Znači vraćanje, mirno i ponovo.",
+    "Red u malim stvarima donosi mir u velikim.",
+    "Nagle promene kratko traju. Tihe ostaju.",
+    "Na dugoj stazi se ne trči, nego se ide.",
+    "Poverenje u sebe raste svaki put kad uradiš ono što kažeš.",
+    "Promašen dan ne briše dobre. Oni ostaju tvoji.",
+    "Seme ne niče na silu. Niče kad dobije vodu i vreme.",
+    "Osnove nisu za početnike. Osnove su za svakoga, uvek.",
+    "Doslednost je kad plan važi i u ponedeljak i u petak.",
+    "Plan je mapa, a ne sudija.",
+    "Najviše se napreduje u danima koji deluju sasvim prosečno.",
+    "Gradi polako. Ono što brzo nikne, brzo i uvene.",
+    "Nemoj tražiti snagu za celu nedelju. Dovoljna je za današnji dan.",
+    "Zdrav odnos prema planu: ozbiljno, ali bez grča.",
+    "Razlika se pravi u stvarima koje niko ne vidi.",
+    "Vežba se i strpljenje. Svaki dan na planu je jedno ponavljanje.",
+    "Cela promena staje u jednu rečenicu: uradi ono što je danas na redu.",
+    "Teret je lakši kad se nosi dan po dan.",
+    "Dug je put, ali ne ideš ga odjednom. Samo danas.",
+    "Ne postoji pravi trenutak. Postoji ovaj.",
+    "Odmor je deo discipline, a ne njen prekid.",
+    "Vraćanje planu vredi više od čekanja savršenog početka.",
+    "Mera uspeha nije lakoća dana, nego to što plan i dalje stoji.",
+    "Okreni pažnju sa cilja na današnji dan. Cilj se neće uvrediti.",
+    "Veština je u tome da ne tražiš previše od sebe, ali ni premalo.",
+    "Trag ostavljaju ponovljene stvari, ne izuzetne.",
+    "Promene koje traju počinju od stvari koje možeš da ponoviš.",
+    "Sebi se ne dokazuje jednim danom, nego načinom.",
+    "Želja pokrene, navika održi.",
+    "Ukoliko danas možeš samo malo, neka to malo bude urađeno.",
+    "Voda, obrok, kretanje. Jednostavne stvari drže sve ostalo.",
+    "Niko ne vidi temelj, a na njemu sve stoji.",
+    "Tačka oslonca u svakom danu: sledeća mala stvar po planu.",
+    "Ravnoteža se ne nađe jednom zauvek. Pronalazi se svaki dan pomalo.",
+    "Držati se plana nije krutost. To je znanje kuda ideš.",
+    "Lepo je imati cilj. Još je lepše imati dan koji vodi ka njemu.",
+    "Pažnja prema sebi vidi se u malim stvarima koje ne preskačeš.",
+    "Jačina se ne meri najboljim danom, nego prosečnim.",
+    "Izaberi jednu stvar i uradi je kako treba. Za danas je to dosta.",
+    "Nežnost i upornost idu zajedno. Jedna bez druge kratko traje."
+  ],
+  trening: [
+    "Patike na noge, pa polako. Ostalo dolazi samo.",
+    "Danas je trening u planu. Ne mora biti najbolji, dovoljno je da se desi.",
+    "Trening te čeka. Ne traži savršenstvo, traži samo tvoj dolazak.",
+    "Samo se pojavi. Ostalo se rešava usput.",
+    "Osećaj posle treninga je uvek isti: dobro je što je urađeno.",
+    "Prvi minuti su najteži. Posle toga telo preuzme.",
+    "Kreni lagano. Zagrevanje je tu da te uvede, ne da te umori.",
+    "Raspored za danas: vreme samo za tebe. Zove se trening.",
+    "Za početak ti ne treba savršena forma. Treba ti samo prvi korak.",
+    "Trening nije ispit. To je termin koji imaš sa sobom.",
+    "Jedan trening ne menja sve, ali menja današnji dan.",
+    "Spakuj stvari unapred. Pola odluke je time već doneto.",
+    "Dođi na trening sa onim što danas imaš. To je sasvim dovoljno.",
+    "Odrađen trening se retko kad zažali.",
+    "Telo voli pokret, čak i kad glava traži odlaganje.",
+    "Planiran trening je obećanje sebi. Danas je dan da se održi.",
+    "Polako uđi u trening. Tempo dolazi sam.",
+    "Šta god da danas uradiš na treningu, više je od ničega.",
+    "Trening počinje onog trenutka kad kreneš ka njemu.",
+    "Pojavi se, odradi svoje, idi kući u miru. Jednostavno.",
+    "Dobar trening je onaj koji se desio.",
+    "Ako nema snage za ceo, odradi deo. I to se računa.",
+    "Misli na osećaj posle, ne na trud pre.",
+    "Danas vežbaš i strpljenje, ne samo telo.",
+    "Kretanje je način da se zahvališ telu što te nosi.",
+    "Posle treninga dan obično deluje lakše. Vredi doći do toga.",
+    "Sat vremena za sebe. Sve ostalo može da sačeka.",
+    "Otpor pred trening je normalan. Prođe čim počneš.",
+    "Nije svaki trening za pamćenje. Svaki je za sabiranje.",
+    "Današnji trening ne mora biti težak da bi bio vredan.",
+    "Kad stigneš na trening, najteži deo je već iza tebe.",
+    "Uđi, zagrej se, pa odluči koliko možeš. Tako je uvek lakše.",
+    "Tvoj trening, tvoj tempo. Nikome ništa ne dokazuješ.",
+    "Prvi pokret pokrene sve ostale.",
+    "Zagrevanje je dogovor: samo počni, pa ćemo videti.",
+    "Ima dana kad je pobeda samo to što se trening nije preskočio.",
+    "Vreme za trening. Bez velikih očekivanja, samo redom.",
+    "Zadatak je kratak: dođi i počni. Ostalo ide usput.",
+    "Snaga se ne donosi na trening. Ona se tamo pravi.",
+    "Dah, pokret, fokus. Na treningu je sve ostalo daleko.",
+    "Još jedan trening u nizu. Tako se gradi nešto trajno.",
+    "Pokret je najbolji odgovor na dan koji stoji u mestu.",
+    "Volja obično dođe negde posle zagrevanja. Ne moraš je čekati.",
+    "Trening je u planu, a plan je tvoj. Vreme je da ga ispratiš.",
+    "I lagan trening je trening.",
+    "Obuci se za trening. Ostatak odluke doneće se sam.",
+    "Ono što danas uradiš na treningu, ostaje tvoje.",
+    "Krug po krug, ponavljanje po ponavljanje. Ne gledaj kraj, gledaj sledeće.",
+    "Raspoloženje se promeni usput. Zato vredi krenuti.",
+    "Veruj procesu i danas: dođi, odradi, odmori.",
+    "Dan sa treningom ima drugačiji kraj. Mirniji.",
+    "Slušaj telo, ali mu daj priliku da se pokrene.",
+    "Tu si zbog sebe. Trening je samo način da to pokažeš.",
+    "Lakše je nastaviti nego krenuti. Zato samo kreni.",
+    "Makar i kraći, trening danas drži naviku živom.",
+    "Trening ne traži raspoloženje. Traži samo da se pojaviš.",
+    "Usredsredi se na prvi korak. Drugi je već lakši.",
+    "Vežbanje je razgovor sa telom. Danas ga vodi mirno.",
+    "Na treningu nema juče ni sutra. Ima samo ovaj pokret.",
+    "Malo nervoze pred trening je u redu. Nestane sa prvim pokretom.",
+    "Idi na trening kao na dogovor sa nekim do koga ti je stalo.",
+    "Jednom kad kreneš, biće ti drago što jesi.",
+    "Pred tobom je trening. Iza njega je onaj dobar umor.",
+    "Zdrav umor posle treninga je jedna od lepših stvari u danu.",
+    "Korak do početka je najvažniji korak treninga.",
+    "Nađi svoj ritam i ostani u njemu. Danas je to sav zadatak.",
+    "Upiši trening kad završiš. Lep je osećaj videti ga odrađenog.",
+    "Bez pritiska. Dovoljno je da telo danas dobije svoje kretanje.",
+    "Rasporedi snagu, ne juri. Trening je duži od prve serije.",
+    "Što pre kreneš, pre dolazi onaj dobar osećaj posle.",
+    "Koliko god da traje, današnji trening je ulog u naviku.",
+    "Glava kaže kasnije, plan kaže danas. Poslušaj plan.",
+    "Dobro je što je trening danas. Ovakav dan ga baš traži.",
+    "Priprema je pola treninga: voda, oprema, malo vremena.",
+    "Pusti dan ispred vrata. Trening je tvoje vreme.",
+    "Stigni, pa odlučuj. Odluke su lakše kad si već tamo.",
+    "Telo pamti svaki dolazak, i onaj skromni.",
+    "Svaki trening počinje isto: jednom odlukom da se krene.",
+    "Počni sporije nego što misliš da treba. Tako se stiže do kraja.",
+    "Današnji plan ima trening. Tvoje je samo da stigneš do početka.",
+    "Trenutak pre treninga je najteži. Sam trening retko kad jeste.",
+    "Uživaj u pokretu danas. Ne mora sve biti zadatak.",
+    "Fokus na disanje i sledeći pokret. To je dovoljno za dobar trening.",
+    "Za danas je dovoljno ovo: stići, početi, završiti.",
+    "Navika se danas potvrđuje jednim treningom. Ništa više.",
+    "Kada završiš, ostaje ono najbolje: mir odrađenog posla."
+  ],
+  povratak: [
+    "Nov dan je dovoljan razlog da se počne. Samo sledeći obrok.",
+    "Jedan korak je sasvim dovoljno za danas.",
+    "Plan te čeka tamo gde jeste, bez pitanja.",
+    "Veliki povratak nije potreban. Dovoljan je jedan upisan obrok.",
+    "Vrata su uvek otvorena. Uđi kad ti odgovara.",
+    "Počni od najmanjeg: čaša vode, jedan obrok, kratka šetnja.",
+    "Danas je sasvim u redu krenuti polako i bez plana za sutra.",
+    "Tu smo. Kad god poželiš, nastavljamo zajedno.",
+    "Nema potrebe za novim početkom. Samo sledeća mala stvar.",
+    "Sledeći obrok je sasvim dobro mesto za nastavak.",
+    "Sve je na svom mestu i čeka te. Bez žurbe.",
+    "Povratak ne mora biti velik. Može biti jedan obrok.",
+    "Samo jedna stvar danas. Koja god ti je najlakša.",
+    "Kako ide? Navrati na minut, pogledaj današnji plan.",
+    "Život se desi, i to je u redu. Plan je i dalje tvoj.",
+    "Ne moraš ništa nadoknađivati. Važi samo danas.",
+    "Tek jedan dan. Jedan obrok, jedna čaša vode, to je sve.",
+    "Lakše je nego što deluje: otvori plan i pogledaj samo današnji dan.",
+    "Uvek možeš da nastaviš. Ne od početka, nego odavde.",
+    "Mali korak danas vredi više od velikog plana za ponedeljak.",
+    "Tvoj plan nije nikuda otišao. Čeka te mirno.",
+    "Šta kažeš na jedan lagan dan po planu? Samo jedan.",
+    "Nije potrebno objašnjenje. Dovoljno je da kreneš od sledećeg obroka.",
+    "Svaki dan je dobar za nastavak. I ovaj.",
+    "Polako. Jedna stvar, pa onda sledeća.",
+    "Ovo je samo poziv, ne obaveza: pogledaj šta je danas u planu.",
+    "Dovoljan je i jedan pogled na plan. Odatle sve ide lakše.",
+    "Kreni od onoga što ti je danas najlakše. I to je početak.",
+    "Put ne nestaje. Tu je kad god kreneš dalje.",
+    "Ništa nije pokvareno. Samo se nastavlja.",
+    "Za povratak ne treba hrabrost, samo jedan običan obrok po planu.",
+    "Možda danas? Jedan upis, pa vidi kako ti prija.",
+    "Bez velikih odluka. Samo popij vodu i pogledaj plan.",
+    "Čeka te sve kako je ostavljeno. Nastavi kad ti bude zgodno.",
+    "Navika se ne gubi. Samo malo odspava, pa se probudi.",
+    "Jedan dan po planu je dovoljan da se ritam vrati.",
+    "Otvori aplikaciju samo da pogledaš. Ništa više ne moraš.",
+    "Dovoljno je malo. Jedan obrok upisan danas i to je već nešto.",
+    "Zakasnelo ne postoji. Postoji samo sada.",
+    "I najmanji pomak se računa. Više od toga danas ne treba.",
+    "Plan ne pamti i ne zamera. Zna samo za današnji dan.",
+    "Ako ti treba mali podsticaj: sledeći obrok, ništa više.",
+    "Hajde polako. Danas samo jedna stvar za tebe.",
+    "Dan može da počne i sada. Nije kasno ni za šta.",
+    "Tvoj ritam će se vratiti. Dovoljno je da napraviš prvi korak.",
+    "Nastavak je uvek lakši nego što izgleda spolja.",
+    "Ne mora sve. Može samo doručak, ili samo šetnja.",
+    "Jednostavan predlog: upiši sledeći obrok i pusti dan da teče.",
+    "Briga o sebi se ne otkazuje. Samo se nastavi kad dođe trenutak.",
+    "Trenutak je dobar kao i svaki drugi. Jedan mali korak?",
+    "Korak nazad u ritam može biti sasvim mali. Recimo, čaša vode.",
+    "Sve što je izgrađeno i dalje je tvoje. Samo nastavi odatle.",
+    "Evo jedne lake stvari za danas: pogledaj šta je sledeće u planu.",
+    "Nema pritiska. Kad god kreneš, biće u pravo vreme.",
+    "Početi ponovo nije korak unazad. To je isto korak napred.",
+    "Pruži sebi laku pobedu danas: jedan obrok po planu.",
+    "Tiho podsećanje: tvoj plan i dalje radi za tebe.",
+    "Cela nedelja nije tvoja briga danas. Važan je samo jedan obrok.",
+    "Običan dan, jedan obrok, mali korak. Tako se vraća ritam.",
+    "Mesto ti je sačuvano. Sedi i nastavi kad poželiš.",
+    "Vratiti se je lako: nema šta da se popravlja, samo da se nastavi.",
+    "Jedno po jedno. Prvo voda, pa obrok, pa dalje.",
+    "Skroman početak je sasvim dobar početak."
+  ],
+  jutro: [
+    "Dobro jutro. Dan je čist, plan je jasan.",
+    "Jutro je. Sve je još moguće, a dovoljno je početi od doručka.",
+    "Nov dan, isti mirni plan. Kreni od prvog obroka.",
+    "Čaša vode, pa polako u dan.",
+    "Dan počinje prvim dobrim izborom. Neka bude jednostavan.",
+    "Jutros ne treba mnogo: voda, doručak i pogled na plan.",
+    "Počni dan mirno. Ostalo će se nadovezati.",
+    "Prvi obrok postavlja ton. Neka bude po planu.",
+    "Današnji dan još ništa ne duguje jučerašnjem.",
+    "Ustani, protegni se, popij vodu. Dan može da počne.",
+    "Jutro odlučuje o pola dana. Daj mu dobar početak.",
+    "Pogledaj plan za danas. Kad znaš šta sledi, sve je lakše.",
+    "Tih početak, dobar dan. Ne žuri.",
+    "Novo jutro, nova stranica. Upiši prvi red.",
+    "Šta je danas prvo na planu? Kreni samo od toga.",
+    "Rano ili kasno, jutro je tvoje. Počni ga onako kako želiš da traje.",
+    "Pre nego što dan ubrza, uzmi minut za sebe i svoj plan.",
+    "Dobar dan se sprema ujutru: malo vode, malo reda.",
+    "Sunce ili oblaci, plan je isti. I to je lepo kod njega.",
+    "Svež početak. Juče je završeno, danas tek počinje.",
+    "Doručak po planu je prvi mali uspeh dana.",
+    "Lagano u dan. Nije trka, nego niz mirnih izbora.",
+    "Prva odluka dana može biti laka: voda i doručak.",
+    "Probudi se polako, pa kreni. Dan ima dovoljno mesta za sve.",
+    "Ovo jutro ne traži ništa posebno. Samo običan dobar početak.",
+    "Danas imaš novu priliku da uradiš ono jednostavno i važno.",
+    "Jedna namera za danas je dovoljna. Koja je tvoja?",
+    "Udahni duboko. Dan je pred tobom, a plan je na tvojoj strani.",
+    "Započni dan nečim malim što ide u tvoju korist.",
+    "U planu je već sve što ti danas treba. Kreni od prvog koraka.",
+    "Kafa, voda, doručak. Redosled biraš ti, važno je da kreneš.",
+    "Miran start. Ostatak dana prati prvi korak.",
+    "Jutarnja rutina ne mora biti velika. Mora biti tvoja.",
+    "Pred tobom je ceo dan, sa mestom za sve važno. Počni od sebe.",
+    "Kako želiš da izgleda današnji dan? Prvi obrok je dobar početak.",
+    "Na početku dana sve je jednostavno. Zadrži to što duže.",
+    "Ne planiraj ceo dan odjednom. Dovoljno je ovo jutro.",
+    "Otvori plan, pogledaj prvi obrok. To je sav jutarnji zadatak.",
+    "Nežno prema sebi jutros. Dan se ne osvaja, on se živi.",
+    "Polazak je najlepši deo: sve je još pred tobom.",
+    "Tvoje jutro, tvoj tempo. Plan samo pokazuje pravac.",
+    "Vreme je za prvi korak dana. Voda, pa doručak, pa dalje.",
+    "Lep početak dana je kad znaš šta jedeš i kuda ideš.",
+    "Korak po korak, od jutra. Prvi je najlakši: doručak."
+  ],
+  vece: [
+    "Dan je iza tebe. Šta god da je doneo, sada je vreme za odmor.",
+    "Veče je za usporavanje. Urađeno je dovoljno.",
+    "Odmor je deo plana, ne pauza od njega.",
+    "Sutra je nov dan. Večeras samo spusti tempo.",
+    "San je deo posla. Daj mu dovoljno vremena.",
+    "Budi fer prema sebi večeras: dan je imao i dobrih trenutaka.",
+    "Večeras nema više zadataka. Samo mir i dobar san.",
+    "Zatvori dan mirno. Sutra se nastavlja odavde.",
+    "Lezi na vreme. Sutrašnji dan počinje večeras.",
+    "Ono što je danas urađeno, ostaje. Ostalo može sutra.",
+    "Uspori. Telo je danas radilo, sada mu treba mir.",
+    "Kraj dana nije vreme za ocene, nego za odmor.",
+    "Pogledaj dan blagim očima. Bilo je dovoljno.",
+    "Odloži telefon malo ranije večeras. San će ti biti zahvalan.",
+    "Dobar san je najlakši deo plana. Samo ga ne preskači.",
+    "Tiho veče je poklon posle punog dana. Uzmi ga.",
+    "Šta je danas išlo dobro? Zadrži to u mislima pred san.",
+    "Sve što nije stalo u danas, ima mesto u sutra.",
+    "Pusti dan da se završi. Ne nosi ga u krevet.",
+    "Večera, mir, san. Jednostavan kraj dobrog dana.",
+    "Noć je za oporavak. Telo zna šta radi, samo mu daj vremena.",
+    "Jedna lepa stvar od danas je dovoljna da se dan zaključi mirno.",
+    "Ugasi svetla malo ranije. Odmor je ulog u sutrašnji dan.",
+    "Nije svaki dan isti, i ne treba da bude. Odmori se.",
+    "Završeno je za danas. Trud je uložen, sada na spavanje.",
+    "Spremi se za sutra tako što ćeš se večeras dobro odmoriti.",
+    "Mir pred spavanje vredi koliko i dobar trening.",
+    "Prema sebi večeras blago. Sutra ponovo, mirno i redom.",
+    "Polako gasi dan. Sve važno je već urađeno ili može sutra.",
+    "Umor na kraju dana znači da se živelo. Sada odmor.",
+    "Pre spavanja, jedna misao: sutra je nova prilika, bez žurbe.",
+    "Tvoj dan je bio dovoljan. I ti s njim.",
+    "Sačuvaj snagu za sutra. Večeras je dovoljno da se odmoriš.",
+    "Zahvali telu na današnjem danu i pusti ga da se odmori.",
+    "Kako god da je prošao dan, veče pripada tebi.",
+    "Diši sporije. Dan se završava, a ti ne moraš više nigde.",
+    "Opusti ramena i vilicu. Ostatak večeri ne traži ništa od tebe.",
+    "Laku noć. Sutra nastavljamo istim mirnim korakom.",
+    "Na kraju dana računa se i odmor.",
+    "Sutrašnji plan je tu. Večeras ga samo pogledaj i odloži.",
+    "Bez sabiranja večeras. Dan je bio dan, a sutra je sutra.",
+    "Odmoreno telo lakše drži plan. Zato je san važan.",
+    "Večernji mir je mesto gde se dan slegne. Dozvoli mu.",
+    "Ostavi brige do jutra. Noću ionako ne mogu da se reše.",
+    "Vreme je da se dan privede kraju. Lagano, bez žurbe.",
+    "Topla večera, tiho veče, rano u krevet. Dobar plan za večeras."
+  ],
+  zamahTrening: [
+    "Trening odrađen, obroci po planu. Tako izgleda dobar dan.",
+    "Upisan dan, odrađen trening, mirna glava. Dobra kombinacija."
+  ],
+};
+const SUPPORT_TITLES = {
+  zamah: "Dobro ide",
+  zamahTrening: "Dobro ide",
+  disciplina: "Za danas",
+  trening: "Danas je trening",
+  povratak: "Tu smo kad god",
+  jutro: "Dobro jutro",
+  vece: "Za kraj dana",
+  podatak: "Tvoj napredak",
+};
+
+function supportHash(text) {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+function pickSupportMessage(category, order) {
+  const pool = SUPPORT_MESSAGES[category] && SUPPORT_MESSAGES[category].length ? SUPPORT_MESSAGES[category] : SUPPORT_MESSAGES.disciplina || [];
+  if (!pool.length) return "";
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  let step = 37;
+  while (gcd(step, pool.length) !== 1) step += 2;
+  return pool[(supportHash(category) + order * step) % pool.length];
+}
+
+function getSupportContext() {
+  const stats = getHistoryStats();
+  const lastThree = getHistoryDays(4).slice(0, 3);
+  const onTarget = lastThree.filter((day) => isHistoryDayOnTarget(day.snap)).length;
+  let trainingsTotal = 0;
+  let trainingsDone = 0;
+  getWeeklyTrainingPlan(getCurrentWeekTrack()).forEach((day) => {
+    if (!day.totalExerciseCount) return;
+    trainingsTotal += 1;
+    if (day.completedExerciseCount >= day.totalExerciseCount) trainingsDone += 1;
+  });
+  return { streak: stats.streak, onTarget, trainingsTotal, trainingsDone, good: stats.streak >= 2 || onTarget >= 2 };
+}
+
+// Rečenice sa tvojim brojevima: samo za danas, jer se sutra brojevi menjaju.
+function getSupportDataLines(context) {
+  const lines = [];
+  if (context.streak >= 3) {
+    const days = `${context.streak} ${srPlural(context.streak, "dan", "dana", "dana")}`;
+    lines.push(`${days} zaredom u cilju. To se ne dešava slučajno.`, `Niz traje ${days}. Današnji dan je sledeća karika.`);
+  }
+  if (context.trainingsTotal > 0 && context.trainingsDone >= context.trainingsTotal) {
+    lines.push("Svi treninzi ove nedelje su odrađeni. Nedelja je tvoja.");
+  } else if (context.trainingsDone >= 1) {
+    lines.push(`Ove nedelje ${context.trainingsDone} od ${context.trainingsTotal} treninga iza tebe. Lepo se slaže.`);
+  }
+  return lines;
+}
+
+function buildSupportNotifications(settings, nowMs) {
+  const support = settings.support;
+  if (!support || !support.on) return [];
+  const from = parseClockMinutes(support.from) ?? 9 * 60;
+  const to = Math.max(from + 60, parseClockMinutes(support.to) ?? 20 * 60);
+  const perDay = Math.min(3, Math.max(1, Number(support.perDay) || 1));
+  const context = getSupportContext();
+  const dataLines = getSupportDataLines(context);
+  const out = [];
+  const horizon = perDay >= 3 ? 5 : 7;
+  for (let offset = 0; offset < horizon; offset += 1) {
+    const day = new Date();
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() + offset);
+    const dayNumber = Math.round(Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / DAY_IN_MS);
+    const weekday = WEEKDAYS[(day.getDay() + 6) % 7];
+    const hasTraining = getTrainingForDay(weekday, getWeekTrackForDate(day)).some((template) => (template.exercises || []).length);
+    // Posle dva dana tišine dosta je jedna poruka dnevno.
+    const slots = offset >= 2 ? 1 : perDay;
+    const span = (to - from) / slots;
+    for (let slot = 0; slot < slots; slot += 1) {
+      const seed = supportHash(`${dayNumber}:${slot}`);
+      const minute = Math.round((from + span * slot + (seed % Math.max(1, Math.floor(span)))) / 5) * 5;
+      const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, Math.min(minute, to), 0, 0);
+      if (at.getTime() <= nowMs + 30000) continue;
+      let category = "disciplina";
+      if (offset >= 2) {
+        category = "povratak";
+      } else if (hasTraining && seed % 3 === 0) {
+        category = "trening";
+      } else if (minute < 11 * 60 && seed % 2 === 0) {
+        category = "jutro";
+      } else if (minute >= 18 * 60 && seed % 2 === 0) {
+        category = "vece";
+      } else if (context.good && seed % 3 !== 1) {
+        category = context.trainingsDone >= 1 && seed % 5 === 0 ? "zamahTrening" : "zamah";
+      }
+      let body = "";
+      if (offset === 0 && dataLines.length && seed % 2 === 1) {
+        body = dataLines[seed % dataLines.length];
+        category = "podatak";
+      } else {
+        body = pickSupportMessage(category, dayNumber * 3 + slot);
+      }
+      if (!body) continue;
+      out.push({
+        title: SUPPORT_TITLES[category] || "Podrška",
+        body,
+        schedule: { at, allowWhileIdle: true },
+        extra: { tab: "plan" },
+        threadIdentifier: "podrska",
+      });
+    }
+  }
+  return out;
+}
+
 function buildNativeNotifications() {
   if (!state.authUser) return [];
   const settings = getNotificationSettings();
@@ -1009,6 +1699,10 @@ function buildNativeNotifications() {
       });
     }
   }
+
+  // Podrška ide pre obroka i vode: zakazuje se dalje unapred (do 7 dana), pa
+  // stiže i onda kad aplikacija danima nije otvorena.
+  buildSupportNotifications(settings, nowMs).forEach(push);
 
   const waterGoalMl = Math.max(0, Math.round(toNumber(store.goals?.waterMl) || 2500));
   const toLiters = (ml) => formatDecimal(ml / 1000, 1);
@@ -9865,6 +10559,12 @@ function normalizeNotifications(raw, legacySchedule) {
       leadMinutes: [0, 15, 30, 60, 120, 180].includes(Number(training.leadMinutes)) ? Number(training.leadMinutes) : 60,
     },
     summary: { on: Boolean(summary.on), time: pick(summary.time, "21:30") },
+    support: {
+      on: Boolean(raw?.support?.on),
+      perDay: [1, 2, 3].includes(Number(raw?.support?.perDay)) ? Number(raw.support.perDay) : 1,
+      from: pick(raw?.support?.from, "09:00"),
+      to: pick(raw?.support?.to, "20:00"),
+    },
   };
 }
 
@@ -9896,6 +10596,17 @@ function renderNotifyTime(path, value, label) {
     <label for="${id}">${label}</label>
     <input id="${id}" type="time" step="300" value="${escapeHtml(value)}" data-notify-time="${path}" />
   </div>`;
+}
+
+function getSupportMessageCount() {
+  return Object.values(SUPPORT_MESSAGES).reduce((sum, list) => sum + (Array.isArray(list) ? list.length : 0), 0);
+}
+
+function getSupportPreview() {
+  const all = Object.values(SUPPORT_MESSAGES).flat();
+  if (!all.length) return "";
+  const index = Number.isInteger(state.supportPreviewIndex) ? state.supportPreviewIndex : supportHash(getTodayDateValue()) % all.length;
+  return all[index % all.length];
 }
 
 function renderNotificationsSection() {
@@ -9960,6 +10671,28 @@ function renderNotificationsSection() {
           <div class="notify-time-row">${renderNotifyTime("training.time", n.training.time, "Vreme treninga")}</div>
           <div class="notify-label">Koliko pre treninga</div>
           ${renderNotifyChips("training.leadMinutes", n.training.leadMinutes, [[0, "U minut"], [15, "15 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [180, "3 h"]])}
+        </article>
+
+        <article class="status-summary-card notify-card notify-card--support">
+          <div class="status-summary-copy">
+            <strong class="notify-card-title">${renderLineIcon("sparkle")}Podrška</strong>
+            <div class="footer-note">Kratka poruka ohrabrenja u nasumično vreme tokom dana. Kad ide dobro stiže pohvala, na dan treninga podsticaj, a posle pauze samo blag poziv nazad. Bez pritiska i bez grdnje.</div>
+          </div>
+          ${renderNotifyToggle("support.on", n.support.on, "Šalji mi poruke podrške")}
+          <div class="notify-label">Koliko često</div>
+          ${renderNotifyChips("support.perDay", n.support.perDay, [[1, "1 dnevno"], [2, "2 dnevno"], [3, "3 dnevno"]])}
+          <div class="notify-time-row">
+            ${renderNotifyTime("support.from", n.support.from, "Od")}
+            ${renderNotifyTime("support.to", n.support.to, "Do")}
+          </div>
+          <div class="support-preview">
+            <div class="support-preview-copy">
+              <span class="support-preview-label">Primer</span>
+              <p class="support-preview-text" id="support-preview-text">${escapeHtml(getSupportPreview())}</p>
+            </div>
+            <button class="ghost-button button-with-icon icon-only-action" type="button" data-action="next-support-preview" aria-label="Sledeći primer">${renderActionIcon("refresh")}</button>
+          </div>
+          <div class="footer-note">U spisku je ${getSupportMessageCount()} poruka u šest grupa; ista se ne ponavlja dok se ne izređaju sve iz njene grupe.</div>
         </article>
 
         <article class="status-summary-card notify-card">
@@ -27949,6 +28682,17 @@ async function handleDocumentClick(event) {
     persist();
     render();
     showFeedbackToast({ title: "Dodato u tvoje namirnice", detail: `"${food.name}" (na 100 g) je sada u tvojoj bazi.` });
+    return;
+  }
+
+  if (action === "next-support-preview") {
+    const total = getSupportMessageCount();
+    if (!total) return;
+    const current = Number.isInteger(state.supportPreviewIndex) ? state.supportPreviewIndex : supportHash(getTodayDateValue()) % total;
+    state.supportPreviewIndex = (current + 89) % total;
+    const node = document.getElementById("support-preview-text");
+    if (node) node.textContent = getSupportPreview();
+    hapticTap();
     return;
   }
 
