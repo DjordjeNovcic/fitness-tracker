@@ -25278,3 +25278,188 @@ body::after {
 }
 .meal-ingr-macros .mm { display: inline-flex; align-items: center; white-space: nowrap; }
 .meal-ingr-macros b { margin-left: 4px; color: var(--ink); }
+
+/* ==========================================================================
+   Fit Tracker 3.0 — iOS izgled.
+   Apple sistemske pozadine (grupisana siva / prava crna), kartice bez ivica,
+   staklo ispod statusne trake i na lepljivim trakama, sažeti naslov pri
+   skrolu, SF Rounded za velike brojeve, iOS segmentne kontrole.
+   ========================================================================== */
+:root[data-theme="light"] {
+  --bg: #F2F2F7;
+  --bg-strong: #E9E9EF;
+  --surface: #FFFFFF;
+  --surface-strong: #FFFFFF;
+  --surface-elevated: #FFFFFF;
+  --surface-soft: #EFEFF4;
+  --surface-panel: #F2F2F7;
+  --ink: #101114;
+  --muted: #5E5F66;
+  --text-tertiary: #6B6C73;
+  --line: #E2E2E7;
+  --line-strong: #D1D1D6;
+  --progress-track: #E5E5EA;
+  --ft-bg: #F2F2F7;
+  --ft-surface: #FFFFFF;
+  --ft-surface-raised: #FFFFFF;
+  --ft-surface-sunken: #EFEFF4;
+  --ft-text: #101114;
+  --ft-text-muted: #5E5F66;
+  --ft-border: #E2E2E7;
+  --ft-border-strong: #D1D1D6;
+  --tabbar-border: #E2E2E7;
+  --ios-fill: rgba(118, 118, 128, 0.12);
+  --ios-thumb: #FFFFFF;
+  --ios-material: rgba(242, 242, 247, 0.9);
+  --ios-hairline: rgba(60, 60, 67, 0.2);
+  --ft-card-line: transparent;
+  --ft-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.035), 0 8px 24px -18px rgba(0, 0, 0, 0.18);
+  background: #F2F2F7;
+}
+:root[data-theme="dark"] {
+  --bg: #000000;
+  --bg-strong: #1C1C1E;
+  --surface: #1C1C1E;
+  --surface-strong: #1C1C1E;
+  --surface-elevated: #2C2C2E;
+  --surface-soft: #2C2C2E;
+  --surface-panel: #2C2C2E;
+  --ink: #FFFFFF;
+  --muted: #AEAEB4;
+  --text-tertiary: #A1A1A7;
+  --line: #38383A;
+  --line-strong: #48484A;
+  --progress-track: #3A3A3C;
+  --status-success-bg: color-mix(in srgb, #72CDA0 16%, #1C1C1E);
+  --status-warning-bg: color-mix(in srgb, #F2C47C 16%, #1C1C1E);
+  --status-error-bg: color-mix(in srgb, #F19A91 16%, #1C1C1E);
+  --accent-soft: #15323A;
+  --ft-accent-soft: #15323A;
+  --ft-bg: #000000;
+  --ft-surface: #1C1C1E;
+  --ft-surface-raised: #2C2C2E;
+  --ft-surface-sunken: #2C2C2E;
+  --ft-text: #FFFFFF;
+  --ft-text-muted: #AEAEB4;
+  --ft-border: #38383A;
+  --ft-border-strong: #48484A;
+  --tabbar-bg: rgba(28, 28, 30, 0.86);
+  --tabbar-border: #38383A;
+  --rail-bg: #000000;
+  --ios-fill: rgba(118, 118, 128, 0.24);
+  --ios-thumb: #636366;
+  --ios-material: rgba(0, 0, 0, 0.86);
+  --ios-hairline: rgba(84, 84, 88, 0.6);
+  --ft-card-line: transparent;
+  --ft-card-shadow: none;
+  background: #000000;
+}
+:root[data-theme="dark"] .mobile-menu { background: var(--surface); }
+:root[data-theme] body { background: var(--bg); }
+
+/* Staklo: statusna traka i lepljive trake (dani, pretraga) zamućuju sadržaj
+   koji prolazi ispod, umesto pune boje. */
+:root[data-theme] body::after {
+  background: var(--ios-material);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+}
+@media (max-width: 720px) {
+  :root[data-theme] .app-main .day-block > .hero--plan,
+  :root[data-theme] .app-main .hero--sub {
+    background: var(--ios-material);
+    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    backdrop-filter: saturate(180%) blur(20px);
+  }
+  :root[data-theme] body.daybar-stuck .app-main .hero--sub,
+  :root[data-theme] body.plan-scrolled .app-main .day-block > .hero--plan {
+    box-shadow: 0 0.5px 0 var(--ios-hairline);
+  }
+}
+
+/* Sažeti naslov (iOS „inline title“) — pojavi se kad veliki naslov ode gore. */
+.ios-navbar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 46;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: calc(var(--ft-sat, 0px) + 44px);
+  padding: 0 16px 11px;
+  background: var(--ios-material);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: 0 0.5px 0 var(--ios-hairline);
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.25, 1, 0.5, 1);
+}
+.ios-navbar.is-visible { opacity: 1; transform: none; }
+.ios-navbar-title {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+@media (min-width: 900px) { .ios-navbar { display: none; } }
+
+/* Kartice: bez ivica, kao grupisane liste na iOS-u. */
+:root[data-theme] .app-main :is(
+  section.section:is(.foods-section, .routine-overview-section, .routine-habits-section, .form-collapse, .progress-overview-section, .weekly-report-section, .progress-history-section, .groups-section),
+  .today-rows, .wchart, .recov-card, .today-tile, .meal-card, .plan-quick-section
+) {
+  border-color: transparent;
+}
+
+/* Tipografija: iOS veliki naslov (34 pt bold) i naslovi sekcija (22 pt). */
+@media (max-width: 899px) {
+  :root[data-theme] .app-main .workspace-header h1,
+  :root[data-theme] .app-main .hero--plan .hero-title {
+    font-size: 2.125rem;
+    font-weight: 700;
+    letter-spacing: -0.022em;
+    line-height: 1.12;
+  }
+}
+html.is-native-ios :is(h1, h2, h3, strong, b, .fh-big) { letter-spacing: -0.012em; }
+html.is-native-ios :is(h1, h2, h3) { font-weight: 700; }
+
+/* Veliki brojevi u SF Rounded (kao Fitness i Zdravlje). Van Apple uređaja
+   ui-rounded ne postoji, pa ostaje običan font. */
+:root[data-theme] :is(
+  .fh-big, .fh-stat-value, .fh-leg-value, .today-tile-value, .today-ring-value,
+  .wchart-value strong, .recov-tile-value strong, .stat-hero-value strong, .ghero-points strong,
+  .insights-hero-value, .routine-streak-value, .meal-head-kcal strong, .tmap-count, .gboard-points
+) {
+  font-family: ui-rounded, "SF Pro Rounded", var(--ft-font);
+  font-variant-numeric: tabular-nums;
+}
+html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-weight: 700; }
+
+/* iOS segmentna kontrola: siva staza, beli „palac“ sa senkom. */
+:root[data-theme] .app-main :is(.seg-nav, .hero-week-toggle) {
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ios-fill);
+  box-shadow: none;
+}
+:root[data-theme] .app-main :is(.seg-nav .seg-nav-btn, .hero-week-toggle .hero-week-chip) {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 600;
+}
+:root[data-theme] .app-main :is(.seg-nav .seg-nav-btn.is-active, .hero-week-toggle .hero-week-chip.is-active) {
+  background: var(--ios-thumb);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.08);
+}
+:root[data-theme] .app-main :is(section.section, .plan-meals-section > .stack, .help-note-body) {
+  border-color: transparent;
+}

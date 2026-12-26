@@ -11434,7 +11434,36 @@ function updateHeroScrollState() {
       body.classList.add("app-header-hidden");
     }
     lastHeaderScrollY = y;
+    syncCompactNavBar(y);
   });
+}
+
+// iOS sažeti naslov: kad veliki naslov ekrana („Napredak“) ode gore, pri vrhu
+// se pojavi tanka staklena traka sa naslovom na sredini, kao u Apple
+// aplikacijama. Samo na ekranima bez svoje lepljive trake (dani na Danas,
+// Treningu i Rutini, pretraga na Hrani) i samo na telefonu.
+function syncCompactNavBar(y = window.scrollY || 0) {
+  let bar = document.getElementById("ios-navbar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "ios-navbar";
+    bar.className = "ios-navbar";
+    bar.setAttribute("aria-hidden", "true");
+    bar.innerHTML = '<span class="ios-navbar-title"></span>';
+    document.body.appendChild(bar);
+  }
+  const main = document.querySelector(".app-main");
+  const title = main?.querySelector(".workspace-header h1");
+  const hasOwnStickyBar = Boolean(main?.querySelector(".hero--plan, .hero--sub, .foods-search"));
+  const show = Boolean(title) && !hasOwnStickyBar && y >= 72 && window.innerWidth < 900 && !document.body.classList.contains("scroll-locked");
+  if (show) {
+    const text = title.textContent.trim();
+    const label = bar.firstElementChild;
+    if (label.textContent !== text) {
+      label.textContent = text;
+    }
+  }
+  bar.classList.toggle("is-visible", show);
 }
 
 // Live food search: filter the already-rendered rows in the DOM instead of
