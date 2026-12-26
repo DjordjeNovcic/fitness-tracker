@@ -24,6 +24,7 @@ export const ICON_NAMES = {
   groups: "users-three",
   trophy: "trophy",
   settings: "gear-six",
+  profile: "user-circle",
   more: "dots-three-circle",
   // dnevne metrike
   water: "drop",
@@ -89,7 +90,7 @@ const NAV = ["plan", "foods", "recipes", "nutrition", "training", "running", "ro
 // regular = navigacija i veće ikonice; bold = dugmad i sitni znaci (18px i
 // manje, gde bi tanka linija nestala); fill = aktivan tab i metrike.
 const VARIANTS = {
-  regular: [...NAV, "sun", "moon", "eye", "eye-off", "menu", "bell", "lock", "unlock", "camera", "barcode", "calendar", "wind", "sparkle", "close", "search", "dots", "speaker-on", "speaker-off"],
+  regular: [...NAV, "sun", "moon", "eye", "eye-off", "menu", "bell", "lock", "unlock", "camera", "barcode", "calendar", "wind", "sparkle", "close", "search", "dots", "speaker-on", "speaker-off", "profile"],
   bold: ["add", "edit", "delete", "save", "copy", "open", "go", "tag", "swap", "undo", "refresh", "signout", "apply", "check", "share", "close", "minus", "up", "down", "chevron-right", "chevron-left", "flash", "info", "timer", "star", "search", "arrow-up", "arrow-down", "dots", "heart", "lock", "unlock", "clock", "grid", "barcode", "distance", "pace", "running", "trophy"],
   fill: [...NAV, "water", "coffee", "steps", "sleep", "burn", "weight", "summary", "heart", "bell", "timer", "wind", "star", "lock", "sparkle"],
 };

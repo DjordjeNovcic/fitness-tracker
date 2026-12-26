@@ -415,8 +415,10 @@ function renderMoreSheet() {
     id: getGroupTargetTab(group),
     label: group.label,
     icon: group.icon,
-    isActive: activeGroup.id === group.id,
+    // „Moj profil“ je podekran Ciljeva: kad je on otvoren, označen je on, ne Ciljevi.
+    isActive: activeGroup.id === group.id && !(group.id === getNavGroupForTab("goals").id && state.goalsView === "nalog"),
   }));
+  const isProfileOpen = state.activeTab === "goals" && state.goalsView === "nalog";
   const userEmail = String(state.authUser?.email || "").trim();
   const isDemo = isDemoAccount();
   const profileName = String(store.profile?.name || "").trim();
@@ -437,6 +439,11 @@ function renderMoreSheet() {
           : ""
       }
       <div class="more-sheet-tabs">
+        <button class="more-sheet-item ${isProfileOpen ? "is-active" : ""}" type="button" data-action="open-account" ${isProfileOpen ? 'aria-current="page"' : ""}>
+          <span class="more-sheet-icon">${renderTabIcon("profile")}</span>
+          <span class="more-sheet-label">Moj profil</span>
+          ${isProfileOpen ? `<span class="more-sheet-dot" aria-hidden="true"></span>` : ""}
+        </button>
         ${moreTabs
           .map(
             (tab) => `
@@ -24321,6 +24328,17 @@ async function handleDocumentClick(event) {
 
   if (action === "switch-tab") {
     const nextTab = actionTarget.dataset.tab;
+    // „Ciljevi“ iz menija „Više“ dok je otvoren profil: vodi na ciljeve, ne
+    // ostavlja te na profilu (profil sada ima svoj red u meniju).
+    if (nextTab === "goals" && state.goalsView === "nalog" && actionTarget.closest(".more-sheet")) {
+      state.goalsView = "cilj";
+      if (state.activeTab === "goals") {
+        state.navMenuOpen = false;
+        render();
+        window.requestAnimationFrame(() => scrollPageTop("auto"));
+        return;
+      }
+    }
     // Kao u mobilnim aplikacijama: tap na tab na kome si vraća na vrh, a
     // povratak na drugi tab vraća tamo gde si stao.
     if (nextTab === state.activeTab) {
