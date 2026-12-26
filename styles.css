@@ -25959,3 +25959,204 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
   font-size: 0.875rem;
   line-height: 1.4;
 }
+
+/* ==========================================================================
+   Priprema hrane (meal prep)
+   ========================================================================== */
+.today-more-icon--prep { --more: #FF6B35; }
+.mprep-dialog { max-width: 560px; }
+.mprep-subtitle { margin: 2px 0 0; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.mprep-body { display: grid; gap: 22px; align-content: start; }
+.mprep-step { display: grid; gap: 10px; min-width: 0; }
+.mprep-step-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.mprep-step-title > span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  font-size: 0.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.mprep-hint { margin: 0; font-size: 0.8125rem; color: var(--muted); }
+
+.mprep-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.mprep-day {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-height: 58px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ios-fill, rgba(120, 120, 128, 0.12));
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+.mprep-day:active { transform: scale(0.96); }
+.mprep-day-name { font-size: 0.6875rem; font-weight: 700; color: var(--muted); }
+.mprep-day-num { font-size: 1.0625rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mprep-day.is-on { background: var(--accent); color: var(--on-accent, #fff); }
+.mprep-day.is-on .mprep-day-name { color: inherit; opacity: 0.85; }
+.mprep-day:disabled { opacity: 0.35; cursor: default; }
+
+.mprep-batches { display: grid; gap: 10px; }
+.mprep-batch {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--surface-elevated, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mprep-batch-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.mprep-check { position: relative; display: grid; place-items: center; width: 28px; height: 28px; margin-top: 1px; cursor: pointer; }
+.mprep-check input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.mprep-check-box {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--ink) 22%, transparent);
+  color: transparent;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease;
+}
+.mprep-check-box svg { width: 14px; height: 14px; }
+.mprep-check input:checked + .mprep-check-box { background: var(--accent); box-shadow: none; color: var(--on-accent, #fff); }
+.mprep-check input:focus-visible + .mprep-check-box { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mprep-batch-title { min-width: 0; }
+.mprep-batch-title h4 { margin: 0; font-size: 1.0625rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; overflow-wrap: anywhere; }
+.mprep-cooked { margin: 3px 0 0; font-size: 0.8125rem; color: var(--muted); line-height: 1.35; }
+.mprep-cooked strong { color: var(--ink); font-weight: 700; }
+.mprep-source { margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: var(--ios-fill, rgba(120, 120, 128, 0.12)); font-size: 0.6875rem; font-weight: 700; white-space: nowrap; }
+.mprep-source--measured, .mprep-source--recipe, .mprep-source--learned { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink, var(--accent)); }
+.mprep-batch-raw { display: grid; justify-items: end; text-align: right; }
+.mprep-batch-raw strong { font-family: ui-rounded, "SF Pro Rounded", var(--ft-font, inherit); font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mprep-batch-raw span { font-size: 0.6875rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.mprep-batch.is-done .mprep-batch-title h4 { color: var(--muted); }
+
+.mprep-ingredients, .mprep-portions, .mprep-rest { margin: 0; padding: 0; list-style: none; }
+.mprep-ingredients { display: grid; gap: 4px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.mprep-ingredients li { display: flex; justify-content: space-between; gap: 12px; font-size: 0.8125rem; color: var(--muted); }
+.mprep-ingredients strong { color: var(--ink); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.mprep-split-title { margin-bottom: 4px; font-size: 0.6875rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.mprep-portions li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 0;
+  box-shadow: 0 0.5px 0 var(--ios-hairline, var(--line));
+  font-size: 0.9375rem;
+}
+.mprep-portions li:last-child { box-shadow: none; }
+.mprep-portion-day { font-weight: 700; color: var(--ink); }
+.mprep-portion-meal { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mprep-portions strong { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.mprep-batch-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mprep-measure { display: flex; align-items: center; gap: 10px; font-size: 0.8125rem; font-weight: 600; color: var(--muted); }
+.mprep-measure-field { position: relative; display: inline-flex; align-items: center; }
+:root[data-theme] .mprep-measure-field input {
+  width: 96px;
+  min-height: 40px;
+  padding: 6px 26px 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--ios-fill, rgba(120, 120, 128, 0.12));
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.mprep-measure-field em { position: absolute; right: 10px; font-style: normal; font-weight: 700; color: var(--muted); pointer-events: none; }
+.mprep-link {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent-ink, var(--accent));
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mprep-rest { border-radius: 16px; background: var(--surface-elevated, var(--surface)); box-shadow: inset 0 0 0 1px var(--line); padding: 2px 14px; }
+.mprep-rest li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 46px;
+  box-shadow: 0 0.5px 0 var(--ios-hairline, var(--line));
+  font-size: 0.9375rem;
+}
+.mprep-rest li:last-child { box-shadow: none; }
+.mprep-rest-name { overflow-wrap: anywhere; }
+.mprep-rest-name em { margin-left: 6px; font-style: normal; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+.mprep-rest strong { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mprep-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mprep-batch-foot { flex-wrap: nowrap; }
+.mprep-batch-foot .mprep-link { flex: none; margin-right: -10px; }
+/* Sadržaj obroka više nije uvučen, pa forma u kartici ne sme da se vraća ulevo. */
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-card-content .meal-composer { margin-left: 0; }
+
+/* ==========================================================================
+   3.4 — kontrole za izbor svuda iste: bez okvira, siva podloga; izabrano u boji.
+   ========================================================================== */
+:root[data-theme] :is(.food-suggest-tab, .amount-unit-chip, .amount-preset-chip, .choice-chip, .foods-chip):not(.is-active) {
+  border-color: transparent;
+  background: var(--ios-fill);
+  color: var(--ink);
+  box-shadow: none;
+}
+:root[data-theme] .foods-chip:not(.is-active) .foods-chip-count { background: transparent; color: var(--muted); }
+:root[data-theme] :is(.amount-unit-chip, .choice-chip).is-active {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent-ink, var(--accent));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+:root[data-theme] .amount-stepper-btn {
+  border-color: transparent;
+  background: var(--ios-fill);
+  color: var(--ink);
+  box-shadow: none;
+}
+:root[data-theme] label.file-pick {
+  border: 0;
+  background: var(--ios-fill);
+}
+:root[data-theme] details.measurement-extra {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+:root[data-theme] .app-dialog .food-search-control input,
+:root[data-theme] .app-dialog input[type="search"] {
+  border-color: transparent;
+  background: var(--ios-fill);
+}
+/* Strelica „otvori“ u listi „Još“ iste veličine kao ostale strelice. */
+:root[data-theme] .plan-prep-section .section-disclosure-icon svg { width: 16px; height: 16px; }
+:root[data-theme] .app-dialog .foods-search { border-color: transparent; background: var(--ios-fill); box-shadow: none; }
+:root[data-theme] .app-dialog .foods-search input { background: transparent; }
+:root[data-theme] :is(.photo-picker, .measurement-photo-slot .file-pick, .measurement-photo-slot label.file-pick) { border: 0; background: var(--ios-fill); }

@@ -701,6 +701,7 @@ const state = {
   rowMenuStickyGroup: "",
   foodEditorOpen: false,
   quickEntryOpen: false,
+  mealPrepOpen: false,
   quickEntryEaten: false,
   quickEntryReturn: null,
   autoOpenMealDismissed: "",
@@ -1677,6 +1678,7 @@ function normalizeStoreSnapshot(rawStore = {}, fallback = cloneSeed()) {
       rawStore.shoppingChecked && typeof rawStore.shoppingChecked === "object" ? rawStore.shoppingChecked : {},
     shoppingStaples:
       rawStore.shoppingStaples && typeof rawStore.shoppingStaples === "object" ? rawStore.shoppingStaples : {},
+    mealPrep: rawStore.mealPrep && typeof rawStore.mealPrep === "object" && !Array.isArray(rawStore.mealPrep) ? rawStore.mealPrep : {},
     mealNotes: rawStore.mealNotes && typeof rawStore.mealNotes === "object" && !Array.isArray(rawStore.mealNotes) ? rawStore.mealNotes : {},
     lockedPlanDays:
       rawStore.lockedPlanDays && typeof rawStore.lockedPlanDays === "object" && !Array.isArray(rawStore.lockedPlanDays) ? rawStore.lockedPlanDays : {},
@@ -1808,6 +1810,8 @@ function ensureStoreCollections(targetStore) {
     targetStore.shoppingChecked && typeof targetStore.shoppingChecked === "object" ? targetStore.shoppingChecked : {};
   targetStore.shoppingStaples =
     targetStore.shoppingStaples && typeof targetStore.shoppingStaples === "object" ? targetStore.shoppingStaples : {};
+  targetStore.mealPrep =
+    targetStore.mealPrep && typeof targetStore.mealPrep === "object" && !Array.isArray(targetStore.mealPrep) ? targetStore.mealPrep : {};
   targetStore.mealNotes =
     targetStore.mealNotes && typeof targetStore.mealNotes === "object" && !Array.isArray(targetStore.mealNotes) ? targetStore.mealNotes : {};
   targetStore.lockedPlanDays =
@@ -10628,6 +10632,7 @@ function isOverlayOpen() {
       state.trainingBuilder ||
       state.trainingPlanPicker ||
       state.muscleSheet ||
+      state.mealPrepOpen ||
       state.exerciseSwap ||
       (state.recipeApplyDialog && state.recipeApplyDialog.favoriteId)
   );
@@ -13531,6 +13536,422 @@ function buildShoppingListText() {
   return `Lista za kupovinu:\n\n${body}`;
 }
 
+// ---------------------------------------------------------------------------
+// Priprema hrane: iz plana za izabrane dane sabira šta se kuva odjednom i
+// deli skuvano po obrocima. Plan se ne menja; pamte se samo izbor dana,
+// oznake „skuvano“, izmerene težine i naučeni odnos sirovo → kuvano.
+// ---------------------------------------------------------------------------
+// Grami u planu su onakvi kakva je namirnica u bazi (pirinač sirov, „kuvani
+// krompir“ već kuvan), pa se kuvana težina procenjuje samo za sirove.
+const MEAL_PREP_RULES = [
+  { re: /pirinac|pirinca|riza/, factor: 2.7 },
+  { re: /spaget|testenin|makaron|pasta|rezanc|fusil|pene\b/, factor: 2.3 },
+  { re: /bulgur|kinoa|kus ?kus|proso|jecam/, factor: 2.7 },
+  { re: /heljd/, factor: 2.5 },
+  { re: /socivo|pasulj|leblebij|naut|grasak suvi/, factor: 2.4 },
+  { re: /pilet|pilec|curet|curec|junet|junec|goved|svinj|telet|telec|mleveno|batak|karabatak|biftek|stejk|snicl/, factor: 0.72 },
+  { re: /losos|oslic|pastrmk|saran|skus|brancin|orada|som\b|riba|file/, factor: 0.8 },
+  { re: /krompir|batat/, factor: 0.9 },
+];
+const MEAL_PREP_SKIP = /konzerv|dimljen|prsut|sunk|salam|kobasic|pastet|namaz|cips|pire u prahu|brasno|protein/;
+const MEAL_PREP_PRECOOKED = /kuvan|pecen|baren|przen|dinstan|grilovan|na zaru/;
+
+function prepLookup(value) {
+  return String(value || "")
+    .toLowerCase()
+    .replace(/đ/g, "dj")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function getMealPrepStore() {
+  const mp = store.mealPrep && typeof store.mealPrep === "object" ? store.mealPrep : (store.mealPrep = {});
+  ["cook", "yields", "measured", "done"].forEach((key) => {
+    if (!mp[key] || typeof mp[key] !== "object" || Array.isArray(mp[key])) mp[key] = {};
+  });
+  if (!Array.isArray(mp.days)) mp.days = [];
+  return mp;
+}
+
+function getMealPrepFoodProfile(key, name, unit) {
+  const mp = getMealPrepStore();
+  const text = prepLookup(name);
+  const precooked = MEAL_PREP_PRECOOKED.test(text);
+  const rule = MEAL_PREP_SKIP.test(text) ? null : MEAL_PREP_RULES.find((item) => item.re.test(text));
+  const auto = Boolean(rule) && unit !== "piece";
+  const cook = typeof mp.cook[key] === "boolean" ? mp.cook[key] : auto;
+  const learned = toNumber(mp.yields[key]);
+  // Namirnica koja je u bazi već kuvana: plan već govori kuvanu težinu.
+  const factor = unit === "piece" ? 0 : precooked ? 1 : learned > 0 ? learned : rule ? rule.factor : 0;
+  return { cook, factor, precooked, learned: !precooked && learned > 0 };
+}
+
+function getMealPrepDayOptions() {
+  const today = new Date();
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + index);
+    const weekday = WEEKDAYS[(date.getDay() + 6) % 7];
+    const weekTrack = getWeekTrackForDate(date);
+    const dateValue = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const entries = getPlanEntriesForDay(weekday, weekTrack).filter((entry) => !(index === 0 && entry.done));
+    const short = weekdayLabel(weekday).slice(0, 3);
+    return {
+      dateValue,
+      weekday,
+      weekTrack,
+      isToday: index === 0,
+      short,
+      label: index === 0 ? "Danas" : index === 1 ? "Sutra" : short,
+      dayOfMonth: date.getDate(),
+      entries,
+      mealCount: new Set(entries.map((entry) => entry.mealLabel)).size,
+    };
+  });
+}
+
+function getMealPrepSelectedDays(options = getMealPrepDayOptions()) {
+  const mp = getMealPrepStore();
+  const valid = options.filter((day) => mp.days.includes(day.dateValue));
+  if (valid.length || mp.daysChosen) {
+    return valid;
+  }
+  // Prvi put: naredna tri dana koja imaju obroke u planu.
+  return options.filter((day) => day.mealCount > 0).slice(0, 3);
+}
+
+function getMealPrepData() {
+  const mp = getMealPrepStore();
+  const options = getMealPrepDayOptions();
+  const days = getMealPrepSelectedDays(options);
+  const batches = new Map();
+  const rest = new Map();
+  const favorites = store.favoriteMeals || [];
+
+  const getBatch = (key, init) => {
+    if (!batches.has(key)) {
+      batches.set(key, { key, ingredients: new Map(), portions: new Map(), rawTotal: 0, exactCooked: false, factor: 0, unit: "grams", ...init });
+    }
+    return batches.get(key);
+  };
+  const addPortion = (batch, day, mealLabel, weight) => {
+    const portionKey = `${day.dateValue}|${mealLabel}`;
+    const existing = batch.portions.get(portionKey);
+    if (existing) {
+      existing.weight += weight;
+    } else {
+      batch.portions.set(portionKey, { day, mealTitle: getMealDisplayParts(mealLabel).title || mealLabel, weight });
+    }
+  };
+  const addIngredient = (batch, id, name, grams, unit) => {
+    const ingredientKey = id || name;
+    const existing = batch.ingredients.get(ingredientKey);
+    if (existing) {
+      existing.grams += grams;
+    } else {
+      batch.ingredients.set(ingredientKey, { name, grams, unit });
+    }
+  };
+
+  days.forEach((day) => {
+    day.entries.forEach((entry) => {
+      const grams = toNumber(entry.grams);
+      if (!(grams > 0)) return;
+      const food = entry.food;
+      const name = (food && food.name) || entry.foodName || "Nepoznata namirnica";
+      const unit = food ? getFoodServingUnit(food) : "grams";
+      const recipe = food && food.sourceRecipeId ? favorites.find((meal) => meal.id === food.sourceRecipeId) : null;
+
+      if (recipe && (recipe.items || []).length) {
+        // Recept dodat kao jedna stavka: grami su u „osnovi“ recepta (kuvano ako je uneto).
+        const basis = getRecipeBasisWeight(recipe, store.foods);
+        const batch = getBatch(`recipe:${recipe.id}`, { kind: "recipe", name: recipe.name });
+        const cooked = getRecipeCookedWeight(recipe);
+        const raw = getRecipeRawWeight(recipe, store.foods);
+        batch.exactCooked = cooked > 0;
+        batch.factor = cooked > 0 ? 1 : 0;
+        const scale = basis > 0 ? grams / basis : 0;
+        recipe.items.forEach((item) => {
+          const itemFood = getFoodById(item.foodId) || store.foods.find((entryFood) => entryFood.name === item.foodName);
+          addIngredient(batch, item.foodId, (itemFood && itemFood.name) || item.foodName, toNumber(item.grams) * scale, itemFood ? getFoodServingUnit(itemFood) : "grams");
+        });
+        batch.rawTotal += cooked > 0 && basis > 0 ? (raw * grams) / basis : grams;
+        addPortion(batch, day, entry.mealLabel, grams);
+        return;
+      }
+
+      if (entry.recipeGroupId) {
+        // Recept razložen na sastojke: ceo recept se kuva zajedno, deli se po udelu sirove težine.
+        const groupRecipe = entry.recipeId ? favorites.find((meal) => meal.id === entry.recipeId) : null;
+        const batch = getBatch(`recipe:${entry.recipeId || entry.recipeName || entry.recipeGroupId}`, {
+          kind: "recipe",
+          name: entry.recipeName || (groupRecipe && groupRecipe.name) || "Recept",
+        });
+        const cooked = groupRecipe ? getRecipeCookedWeight(groupRecipe) : 0;
+        const raw = groupRecipe ? getRecipeRawWeight(groupRecipe, store.foods) : 0;
+        batch.factor = cooked > 0 && raw > 0 ? cooked / raw : 0;
+        addIngredient(batch, entry.foodId, name, grams, unit);
+        if (unit !== "piece") {
+          batch.rawTotal += grams;
+          addPortion(batch, day, entry.mealLabel, grams);
+        } else {
+          addPortion(batch, day, entry.mealLabel, 0);
+        }
+        return;
+      }
+
+      const key = `food:${entry.foodId || name}`;
+      const profile = getMealPrepFoodProfile(key, name, unit);
+      if (!profile.cook) {
+        const existing = rest.get(key);
+        if (existing) {
+          existing.grams += grams;
+          existing.count += 1;
+        } else {
+          rest.set(key, { key, name, unit, grams, count: 1 });
+        }
+        return;
+      }
+      const batch = getBatch(key, { kind: "food", name, unit, factor: profile.factor, precooked: profile.precooked, learned: profile.learned });
+      batch.rawTotal += grams;
+      addPortion(batch, day, entry.mealLabel, grams);
+    });
+  });
+
+  const list = [...batches.values()].map((batch) => {
+    const portions = [...batch.portions.values()];
+    const shareTotal = portions.reduce((sum, portion) => sum + portion.weight, 0);
+    const measured = toNumber(mp.measured[batch.key]);
+    const isPiece = batch.unit === "piece";
+    let cookedTotal = 0;
+    let source = "";
+    if (isPiece) {
+      source = "piece";
+    } else if (measured > 0) {
+      cookedTotal = measured;
+      source = "measured";
+    } else if (batch.exactCooked) {
+      cookedTotal = shareTotal;
+      source = "recipe";
+    } else if (batch.precooked) {
+      cookedTotal = batch.rawTotal;
+      source = "precooked";
+    } else if (batch.factor > 0) {
+      cookedTotal = batch.rawTotal * batch.factor;
+      source = batch.learned ? "learned" : "estimate";
+    }
+    return {
+      ...batch,
+      ingredients: [...batch.ingredients.values()],
+      isPiece,
+      measured,
+      cookedTotal,
+      source,
+      done: Boolean(mp.done[batch.key]),
+      portions: portions.map((portion) => ({
+        ...portion,
+        grams: isPiece ? portion.weight : cookedTotal > 0 && shareTotal > 0 ? (cookedTotal * portion.weight) / shareTotal : 0,
+      })),
+    };
+  });
+  list.sort((a, b) => (a.kind === b.kind ? b.rawTotal - a.rawTotal : a.kind === "recipe" ? -1 : 1));
+  const restList = [...rest.values()].sort((a, b) => a.name.localeCompare(b.name, "sr-Latn"));
+  const mealCount = days.reduce((sum, day) => sum + day.mealCount, 0);
+  return { options, days, batches: list, rest: restList, mealCount };
+}
+
+function formatPrepGrams(value) {
+  const grams = toNumber(value);
+  // Skuvano se meri kuhinjskom vagom: zaokruženo na 5 g, sem malih količina.
+  return `${grams >= 50 ? Math.round(grams / 5) * 5 : Math.round(grams)} g`;
+}
+
+function buildMealPrepText() {
+  const { days, batches, rest } = getMealPrepData();
+  if (!days.length) return "Priprema hrane: nije izabran nijedan dan.";
+  const lines = [`Priprema hrane: ${days.map((day) => `${day.short} ${day.dayOfMonth}.`).join(", ")}`, ""];
+  batches.forEach((batch) => {
+    lines.push(`${batch.name.toUpperCase()}: ${batch.isPiece ? formatShoppingAmount("piece", batch.rawTotal) : `${formatShoppingAmount("grams", batch.rawTotal)}${batch.precooked || batch.exactCooked ? "" : " sirovo"}`}`);
+    if (batch.kind === "recipe") {
+      batch.ingredients.forEach((item) => lines.push(`  · ${item.name}: ${formatShoppingAmount(item.unit, item.grams)}`));
+    }
+    batch.portions.forEach((portion) => {
+      lines.push(`  ${portion.day.short} ${portion.mealTitle}: ${batch.isPiece ? formatShoppingAmount("piece", portion.grams) : portion.grams > 0 ? formatPrepGrams(portion.grams) : "izmeri pa podeli"}`);
+    });
+    lines.push("");
+  });
+  if (rest.length) {
+    lines.push("SAMO ODMERI");
+    rest.forEach((item) => lines.push(`- ${item.name}: ${formatShoppingAmount(item.unit, item.grams)}`));
+  }
+  return lines.join("\n").trim();
+}
+
+function renderMealPrepBatch(batch) {
+  const rawLabel = batch.isPiece
+    ? formatShoppingAmount("piece", batch.rawTotal)
+    : formatShoppingAmount("grams", batch.rawTotal);
+  const rawNote = batch.isPiece ? "" : batch.precooked ? "kuvano" : batch.kind === "recipe" && batch.exactCooked ? "sastojaka" : "sirovo";
+  const sourceText = {
+    measured: "izmereno",
+    recipe: "po receptu",
+    learned: "po tvom prošlom merenju",
+    estimate: "procena",
+  }[batch.source];
+  const cookedLine = batch.isPiece
+    ? ""
+    : batch.source === "precooked"
+      ? `<p class="mprep-cooked">Količina u planu je već za kuvano.</p>`
+      : batch.cookedTotal > 0
+        ? `<p class="mprep-cooked">${batch.source === "measured" || batch.source === "recipe" ? "" : "≈ "}<strong>${formatPrepGrams(batch.cookedTotal)}</strong> kuvano <span class="mprep-source mprep-source--${batch.source}">${sourceText}</span></p>`
+        : `<p class="mprep-cooked mprep-cooked--ask">Izmeri skuvano pa upiši težinu, podela stiže sama.</p>`;
+  const canMeasure = !batch.isPiece && batch.source !== "precooked";
+  return `
+    <article class="mprep-batch ${batch.done ? "is-done" : ""}">
+      <div class="mprep-batch-head">
+        <label class="mprep-check">
+          <input type="checkbox" data-action="toggle-prep-done" data-key="${escapeHtml(batch.key)}" ${batch.done ? "checked" : ""} aria-label="Skuvano: ${escapeHtml(batch.name)}" />
+          <span class="mprep-check-box" aria-hidden="true">${phIcon("check", "bold")}</span>
+        </label>
+        <div class="mprep-batch-title">
+          <h4>${escapeHtml(batch.name)}</h4>
+          ${cookedLine}
+        </div>
+        <div class="mprep-batch-raw"><strong>${rawLabel}</strong>${rawNote ? `<span>${rawNote}</span>` : ""}</div>
+      </div>
+      ${
+        batch.kind === "recipe" && batch.ingredients.length
+          ? `<ul class="mprep-ingredients">${batch.ingredients
+              .map((item) => `<li><span>${escapeHtml(item.name)}</span><strong>${formatShoppingAmount(item.unit, item.grams)}</strong></li>`)
+              .join("")}</ul>`
+          : ""
+      }
+      <div class="mprep-split">
+        <div class="mprep-split-title">${batch.portions.length > 1 ? `Podeli na ${batch.portions.length} ${srPlural(batch.portions.length, "obrok", "obroka", "obroka")}` : "Ide u jedan obrok"}</div>
+        <ul class="mprep-portions">
+          ${batch.portions
+            .map(
+              (portion) => `
+                <li>
+                  <span class="mprep-portion-day">${escapeHtml(portion.day.label)}</span>
+                  <span class="mprep-portion-meal">${escapeHtml(portion.mealTitle)}</span>
+                  <strong>${batch.isPiece ? formatShoppingAmount("piece", portion.grams) : portion.grams > 0 ? formatPrepGrams(portion.grams) : "—"}</strong>
+                </li>`
+            )
+            .join("")}
+        </ul>
+      </div>
+      <div class="mprep-batch-foot">
+        ${
+          canMeasure
+            ? `<label class="mprep-measure">
+                 <span>Izmereno</span>
+                 <span class="mprep-measure-field"><input type="number" inputmode="decimal" min="0" step="1" placeholder="${batch.cookedTotal > 0 ? Math.round(batch.cookedTotal) : "0"}" value="${batch.measured > 0 ? Math.round(batch.measured) : ""}" data-prep-measure="${escapeHtml(batch.key)}" aria-label="Izmerena težina skuvanog: ${escapeHtml(batch.name)}" /><em>g</em></span>
+               </label>`
+            : "<span></span>"
+        }
+        ${batch.kind === "food" ? `<button class="mprep-link" type="button" data-action="toggle-prep-cook" data-key="${escapeHtml(batch.key)}" data-cook="0">Ne kuvam</button>` : ""}
+      </div>
+    </article>`;
+}
+
+function renderMealPrepDialog() {
+  if (!state.mealPrepOpen) return "";
+  const { options, days, batches, rest, mealCount } = getMealPrepData();
+  const selected = new Set(days.map((day) => day.dateValue));
+  const doneCount = batches.filter((batch) => batch.done).length;
+  const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const hasAnything = batches.length || rest.length;
+  return `
+    <div class="app-dialog-shell">
+      <button class="app-dialog-backdrop" type="button" data-action="close-prep-sheet" aria-label="Zatvori"></button>
+      <section class="app-dialog training-builder-dialog mprep-dialog" role="dialog" aria-modal="true" aria-labelledby="mprep-title">
+        <div class="app-dialog-head training-builder-head">
+          <div class="training-builder-title">
+            <h3 id="mprep-title">Priprema hrane</h3>
+            <p class="mprep-subtitle">${days.length ? `${days.length} ${srPlural(days.length, "dan", "dana", "dana")} · ${mealCount} ${srPlural(mealCount, "obrok", "obroka", "obroka")}${batches.length ? ` · skuvano ${doneCount}/${batches.length}` : ""}` : "Izaberi dane za koje kuvaš"}</p>
+          </div>
+          <button class="ghost-button menu-close" type="button" data-action="close-prep-sheet" aria-label="Zatvori">
+            ${renderMenuToggleIcon(true)}
+          </button>
+        </div>
+        <div class="training-builder-body mprep-body" data-keep-scroll="meal-prep">
+          <div class="mprep-step">
+            <h4 class="mprep-step-title"><span>1</span>Za koje dane kuvaš?</h4>
+            <div class="mprep-days" role="group" aria-label="Dani">
+              ${options
+                .map(
+                  (day) => `
+                    <button type="button" class="mprep-day ${selected.has(day.dateValue) ? "is-on" : ""}" data-action="toggle-prep-sheet-day" data-date="${day.dateValue}" aria-pressed="${selected.has(day.dateValue)}" ${day.mealCount ? "" : "disabled"} aria-label="${escapeHtml(weekdayLabel(day.weekday))} ${day.dayOfMonth}., ${day.mealCount} ${srPlural(day.mealCount, "obrok", "obroka", "obroka")}">
+                      <span class="mprep-day-name">${escapeHtml(day.label)}</span>
+                      <span class="mprep-day-num">${day.dayOfMonth}</span>
+                    </button>`
+                )
+                .join("")}
+            </div>
+            ${days.some((day) => day.isToday) ? `<p class="mprep-hint">Za danas se računa samo ono što još nije pojedeno.</p>` : ""}
+          </div>
+          ${
+            !days.length
+              ? `<div class="empty">Dodirni dane iznad, pa ovde stiže šta da skuvaš i kako da podeliš.</div>`
+              : !hasAnything
+                ? `<div class="empty">U planu za izabrane dane nema obroka.</div>`
+                : `
+          <div class="mprep-step">
+            <h4 class="mprep-step-title"><span>2</span>Skuvaj i podeli</h4>
+            ${
+              batches.length
+                ? `<div class="mprep-batches">${batches.map(renderMealPrepBatch).join("")}</div>`
+                : `<div class="empty">Nijedna namirnica nije označena za kuvanje. Dodirni „Kuvam“ pored namirnice ispod.</div>`
+            }
+          </div>
+          ${
+            rest.length
+              ? `
+          <div class="mprep-step">
+            <h4 class="mprep-step-title"><span>3</span>Samo odmeri</h4>
+            <ul class="mprep-rest">
+              ${rest
+                .map(
+                  (item) => `
+                    <li>
+                      <span class="mprep-rest-name">${escapeHtml(item.name)}${item.count > 1 ? `<em>${item.count}×</em>` : ""}</span>
+                      <strong>${formatShoppingAmount(item.unit, item.grams)}</strong>
+                      <button class="mprep-link" type="button" data-action="toggle-prep-cook" data-key="${escapeHtml(item.key)}" data-cook="1" aria-label="Kuvam: ${escapeHtml(item.name)}">Kuvam</button>
+                    </li>`
+                )
+                .join("")}
+            </ul>
+          </div>`
+              : ""
+          }
+          <div class="mprep-actions">
+            ${canShare ? `<button class="ghost-button button-with-icon" type="button" data-action="share-prep-sheet">${renderButtonContent("Pošalji", "share")}</button>` : ""}
+            <button class="ghost-button button-with-icon" type="button" data-action="copy-prep-sheet">${renderButtonContent("Kopiraj", "copy")}</button>
+            ${doneCount || Object.keys(getMealPrepStore().measured).length ? `<button class="ghost-button button-with-icon" type="button" data-action="reset-prep-sheet">${renderButtonContent("Počni ispočetka", "refresh")}</button>` : ""}
+          </div>`
+          }
+        </div>
+      </section>
+    </div>`;
+}
+
+function renderPlanPrepSection() {
+  if (!(store.weeklyPlanEntries || []).length) return "";
+  return `
+    <section class="section plan-prep-section is-collapsed">
+      <button class="section-disclosure" type="button" data-action="open-prep-sheet" aria-haspopup="dialog">
+        <span class="today-more-icon today-more-icon--prep" aria-hidden="true">${phIcon("burn", "fill")}</span>
+        <div class="section-disclosure-copy">
+          <h2>Priprema hrane</h2>
+          <p>Šta da skuvaš unapred i koliko ide u koji obrok.</p>
+        </div>
+        <div class="section-disclosure-meta">
+          <span class="section-disclosure-icon" aria-hidden="true">${phIcon("chevron-right", "bold")}</span>
+        </div>
+      </button>
+    </section>`;
+}
+
 function renderPlanShoppingSection() {
   const allItems = getShoppingList();
   const staples = store.shoppingStaples || {};
@@ -14817,6 +15238,7 @@ function renderPlanTab(entries) {
     <div class="today-extras">
     ${renderPlanSupplementsSection()}
     ${renderPlanActivitySection()}
+    ${renderPlanPrepSection()}
     ${renderPlanShoppingSection()}
     </div>
     </div>
@@ -22888,6 +23310,7 @@ function renderApp() {
       ${renderTrainingBuilderDialog()}
       ${renderTrainingPlanDialog()}
       ${renderMuscleSheetDialog()}
+      ${renderMealPrepDialog()}
       ${renderExerciseSwapDialog()}
       ${renderBreathDialog()}
       ${renderDeleteAccountDialog()}
@@ -25008,6 +25431,92 @@ async function handleDocumentClick(event) {
     }
     persist();
     render();
+    return;
+  }
+
+  if (action === "open-prep-sheet") {
+    if (!state.mealPrepOpen) rememberDialogTrigger(actionTarget);
+    state.mealPrepOpen = true;
+    render();
+    const body = document.querySelector(".mprep-body");
+    if (body) body.scrollTop = 0;
+    return;
+  }
+
+  if (action === "close-prep-sheet") {
+    state.mealPrepOpen = false;
+    render();
+    restoreFocusAfterDialog();
+    return;
+  }
+
+  if (action === "toggle-prep-sheet-day") {
+    const mp = getMealPrepStore();
+    const dateValue = String(actionTarget.dataset.date || "");
+    const current = getMealPrepSelectedDays().map((day) => day.dateValue);
+    mp.days = current.includes(dateValue) ? current.filter((value) => value !== dateValue) : [...current, dateValue];
+    mp.daysChosen = true;
+    // Druga količina znači novo kuvanje: stare oznake i merenja više ne važe.
+    mp.measured = {};
+    mp.done = {};
+    hapticTap();
+    persist();
+    render();
+    return;
+  }
+
+  if (action === "toggle-prep-cook") {
+    const mp = getMealPrepStore();
+    const key = String(actionTarget.dataset.key || "");
+    if (!key) return;
+    mp.cook[key] = actionTarget.dataset.cook === "1";
+    delete mp.measured[key];
+    delete mp.done[key];
+    persist();
+    render();
+    return;
+  }
+
+  if (action === "toggle-prep-done") {
+    const mp = getMealPrepStore();
+    const key = String(actionTarget.dataset.key || "");
+    if (!key) return;
+    if (mp.done[key]) {
+      delete mp.done[key];
+    } else {
+      mp.done[key] = true;
+    }
+    hapticTap();
+    persist();
+    render();
+    return;
+  }
+
+  if (action === "reset-prep-sheet") {
+    const mp = getMealPrepStore();
+    mp.measured = {};
+    mp.done = {};
+    persist();
+    render();
+    return;
+  }
+
+  if (action === "copy-prep-sheet" || action === "share-prep-sheet") {
+    const text = buildMealPrepText();
+    const copy = () =>
+      navigator.clipboard && navigator.clipboard.writeText
+        ? navigator.clipboard
+            .writeText(text)
+            .then(() => showFeedbackToast({ title: "Priprema je kopirana", detail: "Nalepi je gde želiš.", tone: "success" }))
+            .catch(() => showFeedbackToast({ title: "Kopiranje nije uspelo", detail: "Pokušaj ručno.", tone: "error" }))
+        : showFeedbackToast({ title: "Kopiranje nije podržano", detail: "Browser ne dozvoljava automatsko kopiranje.", tone: "error" });
+    if (action === "share-prep-sheet" && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      navigator.share({ title: "Priprema hrane", text }).catch((error) => {
+        if (error && error.name !== "AbortError") copy();
+      });
+    } else {
+      copy();
+    }
     return;
   }
 
@@ -29686,6 +30195,8 @@ document.addEventListener("keydown", (event) => {
           ? '[data-action="close-training-plans"]'
         : state.muscleSheet
           ? '[data-action="close-muscle-sheet"]'
+        : state.mealPrepOpen
+          ? '[data-action="close-prep-sheet"]'
         : state.exerciseSwap
           ? '[data-action="close-exercise-swap"]'
         : state.navMenuOpen
@@ -30005,4 +30516,26 @@ document.addEventListener("click", (event) => {
   if (!checkbox) return;
   event.preventDefault();
   checkbox.click();
+});
+
+// Priprema hrane: izmerena težina skuvanog. Upis pamti i odnos sirovo → kuvano
+// za tu namirnicu, pa je sledeća procena tvoja, ne opšta.
+document.addEventListener("change", (event) => {
+  const input = event.target && event.target.closest ? event.target.closest("input[data-prep-measure]") : null;
+  if (!input) return;
+  const key = String(input.dataset.prepMeasure || "");
+  const mp = getMealPrepStore();
+  const grams = toNumber(String(input.value || "").replace(",", "."));
+  if (grams > 0) {
+    mp.measured[key] = roundValue(grams, 0);
+    const batch = getMealPrepData().batches.find((item) => item.key === key);
+    if (batch && batch.kind === "food" && batch.rawTotal > 0) {
+      const factor = grams / batch.rawTotal;
+      if (factor > 0.3 && factor < 6) mp.yields[key] = roundValue(factor, 3);
+    }
+  } else {
+    delete mp.measured[key];
+  }
+  persist();
+  render();
 });

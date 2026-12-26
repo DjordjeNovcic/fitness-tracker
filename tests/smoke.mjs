@@ -168,6 +168,19 @@ async function checkActions() {
   const before = await page.$$eval(".plan-meals-section .meal-entry", (rows) => rows.length);
   await page.click(".meal-card [data-action='start-add-to-meal']");
   await page.waitForTimeout(500);
+  // Forma za dodavanje ne sme da viri iz kartice obroka (levo ni desno).
+  const sticking = await page.evaluate(() => {
+    const form = document.querySelector(".plan-meals-section .meal-composer");
+    const card = form && form.closest(".meal-card");
+    if (!card) return "nema forme";
+    const box = card.getBoundingClientRect();
+    const bad = [...card.querySelectorAll("*")].find((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 30 && (r.left < box.left - 1 || r.right > box.right + 1);
+    });
+    return bad ? `${bad.tagName.toLowerCase()}.${String(bad.className).split(" ")[0]}` : "";
+  });
+  if (sticking) fail("Danas", `forma za dodavanje izlazi iz kartice obroka: ${sticking}`);
   await page.fill("#food-search-input", "banana");
   await page.waitForTimeout(400);
   // Tačan naziv app izabere sam (čip), inače se bira prvi predlog.
@@ -268,9 +281,36 @@ async function checkActions() {
   const draft = await page.evaluate(() => document.querySelector("#habit-name")?.value || "");
   if (draft !== "Čitanje 20 min") fail("Rutina", "čuvanje u pozadini obrisalo je tekst u otvorenoj formi");
 
+  // Priprema hrane: iz plana stiže šta se kuva; izmerena težina menja podelu,
+  // a plan obroka ostaje isti.
+  await page.evaluate(() => (location.hash = "plan"));
+  await page.waitForTimeout(600);
+  const planBefore = await page.$$eval(".plan-meals-section .meal-card", (cards) => cards.map((card) => card.textContent.replace(/\s+/g, " ")).join("|"));
+  await page.click("[data-action='open-prep-sheet']");
+  await page.waitForTimeout(500);
+  const batchCount = await page.$$eval(".mprep-batch", (cards) => cards.length);
+  if (!batchCount) fail("Priprema hrane", "nema nijedne stavke za kuvanje iz demo plana");
+  const measure = page.locator("input[data-prep-measure]").first();
+  if (await measure.count()) {
+    const key = await measure.getAttribute("data-prep-measure");
+    await measure.fill("600");
+    await measure.blur();
+    await page.waitForTimeout(400);
+    const sum = await page.evaluate((batchKey) => {
+      const card = document.querySelector(`input[data-prep-measure="${batchKey}"]`).closest(".mprep-batch");
+      return [...card.querySelectorAll(".mprep-portions strong")].reduce((total, node) => total + parseFloat(node.textContent), 0);
+    }, key);
+    if (Math.abs(sum - 600) > 10) fail("Priprema hrane", `podela posle merenja 600 g daje zbir ${sum} g`);
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  if (await page.$(".mprep-dialog")) fail("Priprema hrane", "Escape ne zatvara prozor");
+  const planAfter = await page.$$eval(".plan-meals-section .meal-card", (cards) => cards.map((card) => card.textContent.replace(/\s+/g, " ")).join("|"));
+  if (planBefore !== planAfter) fail("Priprema hrane", "plan obroka se promenio posle pripreme");
+
   errors.forEach((message) => fail("radnje", `JS greška: ${message}`));
   await close();
-  console.log("  ✓ radnje (namirnica, tajmer, mapa tela, forma tokom čuvanja)");
+  console.log("  ✓ radnje (namirnica, tajmer, mapa tela, forma tokom čuvanja, priprema hrane)");
 }
 
 async function checkSignedOut() {
