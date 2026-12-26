@@ -371,7 +371,9 @@ function renderGroupSegNav() {
   if (!group.navTabs) {
     return "";
   }
-  return `<div class="seg-nav group-seg-nav" role="tablist" aria-label="${group.label}">${group.navTabs
+  // Na telefonu su ovi tabovi ujedno i veliki naslov ekrana („Trening · Trčanje“).
+  const asTitle = group.navTabs.some(([id]) => id === state.activeTab);
+  return `<div class="seg-nav group-seg-nav${asTitle ? " title-tabs" : ""}" role="tablist" aria-label="${group.label}">${group.navTabs
     .map(
       ([id, label]) =>
         `<button type="button" class="seg-nav-btn ${id === state.activeTab ? "is-active" : ""}" role="tab" aria-selected="${id === state.activeTab}" data-action="switch-tab" data-tab="${id}">${label}</button>`
@@ -10588,6 +10590,24 @@ function renderNotifyToggle(path, on, label) {
   </label>`;
 }
 
+// Kartica jednog podsetnika: naslov i prekidač u istom redu, kratak opis, a
+// podešavanja (vreme, učestalost) tek kad je podsetnik uključen.
+function renderNotifyCard({ icon, title, path, on, label, text, body = "", always = "", extraClass = "" }) {
+  return `
+        <article class="status-summary-card notify-card ${extraClass} ${on ? "is-on" : ""}">
+          <div class="notify-head">
+            <strong class="notify-card-title">${renderLineIcon(icon)}${title}</strong>
+            <label class="notify-switch">
+              <input type="checkbox" data-action="toggle-notify" data-path="${path}" aria-label="${escapeHtml(label)}" ${on ? "checked" : ""} />
+              <span class="notify-switch-ui" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="footer-note notify-card-text">${text}</div>
+          ${always}
+          ${on ? `<div class="notify-card-body">${body}</div>` : ""}
+        </article>`;
+}
+
 function renderNotifyChips(path, current, options) {
   return `<div class="amount-unit-toggle notify-chips">${options
     .map(
@@ -10628,15 +10648,16 @@ function renderNotificationsSection() {
           : "Podsetnici stižu kao obaveštenja u iOS aplikaciji Fit Tracker. Podešavanja ovde važe i tamo, jer idu preko tvog naloga."
       }</p>
       ${renderNativeNotifyStatus()}
-      <div class="settings-grid">
-        <article class="status-summary-card notify-card">
-          <div class="status-summary-copy">
-            <strong class="notify-card-title">${renderLineIcon("plan")}Obroci</strong>
-            <div class="footer-note">U vreme obroka stiže šta je u planu (stavke, kcal, beleška). Ne stiže za prazan ili već pojeden obrok.</div>
-          </div>
-          ${renderNotifyToggle("meals.on", n.meals.on, "Podseti me za obroke")}
-          <div class="notify-label">Koliko pre obroka</div>
-          ${renderNotifyChips("meals.leadMinutes", n.meals.leadMinutes, [[0, "U minut"], [10, "10 min"], [15, "15 min"], [30, "30 min"], [45, "45 min"], [60, "1 h"]])}
+      <div class="settings-grid notify-grid">
+        ${renderNotifyCard({
+          icon: "plan",
+          title: "Obroci",
+          path: "meals.on",
+          on: n.meals.on,
+          label: "Podseti me za obroke",
+          text: `U vreme obroka stiže šta je u planu (stavke, kcal, beleška). Ne stiže za prazan ili već pojeden obrok.`,
+          // Satnica se vidi i na karticama obroka na Danas, pa ostaje i kad je podsetnik isključen.
+          always: `
           <div class="notify-label">Satnica obroka</div>
           <div class="meal-schedule-grid">
             ${getScheduleMealLabels()
@@ -10649,49 +10670,54 @@ function renderNotificationsSection() {
               })
               .join("")}
           </div>
-        </article>
-
-        <article class="status-summary-card notify-card">
-          <div class="status-summary-copy">
-            <strong class="notify-card-title">${renderLineIcon("water")}Voda</strong>
-            <div class="footer-note">${
+`,
+          body: `
+          <div class="notify-label">Koliko pre obroka</div>
+          ${renderNotifyChips("meals.leadMinutes", n.meals.leadMinutes, [[0, "U minut"], [10, "10 min"], [15, "15 min"], [30, "30 min"], [45, "45 min"], [60, "1 h"]])}
+`,
+        })}
+        ${renderNotifyCard({
+          icon: "water",
+          title: "Voda",
+          path: "water.on",
+          on: n.water.on,
+          label: "Podseti me da pijem vodu",
+          text: `${
               NATIVE_APP
                 ? `U zadatim razmacima stiže podsetnik da popiješ čašu vode (cilj ${formatDecimal(waterGoal / 1000, 1)} L dnevno).`
                 : `U zadatim razmacima proveri koliko si popio. Ako kasniš za ciljem (${formatDecimal(waterGoal / 1000, 1)} L, raspoređeno kroz dan), stiže „popij vode“. Ako si u planu, ćuti.`
-            }</div>
-          </div>
-          ${renderNotifyToggle("water.on", n.water.on, "Podseti me da pijem vodu")}
+            }`,
+          body: `
           <div class="notify-time-row">
             ${renderNotifyTime("water.from", n.water.from, "Od")}
             ${renderNotifyTime("water.to", n.water.to, "Do")}
           </div>
           <div class="notify-label">Na koliko</div>
           ${renderNotifyChips("water.everyMinutes", n.water.everyMinutes, [[60, "1 h"], [90, "1,5 h"], [120, "2 h"], [180, "3 h"]])}
-        </article>
-
-        <article class="status-summary-card notify-card">
-          <div class="status-summary-copy">
-            <strong class="notify-card-title">${renderLineIcon("training")}Trening</strong>
-            <div class="footer-note">Stiže „danas imaš trening“ sa nazivom i brojem vežbi, samo za dane kad je trening u planu.</div>
-          </div>
-          ${renderNotifyToggle("training.on", n.training.on, "Podseti me za trening")}
+`,
+        })}
+        ${renderNotifyCard({
+          icon: "training",
+          title: "Trening",
+          path: "training.on",
+          on: n.training.on,
+          label: "Podseti me za trening",
+          text: "Stiže „danas imaš trening“ sa nazivom i brojem vežbi, samo za dane kad je trening u planu.",
+          body: `
           <div class="notify-time-row">${renderNotifyTime("training.time", n.training.time, "Vreme treninga")}</div>
           <div class="notify-label">Koliko pre treninga</div>
           ${renderNotifyChips("training.leadMinutes", n.training.leadMinutes, [[0, "U minut"], [15, "15 min"], [30, "30 min"], [60, "1 h"], [120, "2 h"], [180, "3 h"]])}
-        </article>
-
-        <article class="status-summary-card notify-card notify-card--support">
-          <div class="status-summary-copy">
-            <strong class="notify-card-title">${renderLineIcon("sparkle")}Podrška</strong>
-            <div class="footer-note">Kratka poruka ohrabrenja u nasumično vreme tokom dana. Kad ide dobro stiže pohvala, na dan treninga podsticaj, a posle pauze samo blag poziv nazad. Bez pritiska i bez grdnje.</div>
-          </div>
-          ${renderNotifyToggle("support.on", n.support.on, "Šalji mi poruke podrške")}
-          <div class="notify-label">Koliko često</div>
-          ${renderNotifyChips("support.perDay", n.support.perDay, [[1, "1 dnevno"], [2, "2 dnevno"], [3, "3 dnevno"]])}
-          <div class="notify-time-row">
-            ${renderNotifyTime("support.from", n.support.from, "Od")}
-            ${renderNotifyTime("support.to", n.support.to, "Do")}
-          </div>
+`,
+        })}
+        ${renderNotifyCard({
+          icon: "sparkle",
+          title: "Podrška",
+          path: "support.on",
+          on: n.support.on,
+          label: "Šalji mi poruke podrške",
+          extraClass: "notify-card--support",
+          text: `Kratka poruka ohrabrenja u nasumično vreme tokom dana. Kad ide dobro stiže pohvala, na dan treninga podsticaj, a posle pauze samo blag poziv nazad. Bez pritiska i bez grdnje.`,
+          always: `
           <div class="support-preview">
             <div class="support-preview-copy">
               <span class="support-preview-label">Primer</span>
@@ -10699,17 +10725,28 @@ function renderNotificationsSection() {
             </div>
             <button class="ghost-button button-with-icon icon-only-action" type="button" data-action="next-support-preview" aria-label="Sledeći primer">${renderActionIcon("refresh")}</button>
           </div>
-          <div class="footer-note">U spisku je ${getSupportMessageCount()} poruka u šest grupa; ista se ne ponavlja dok se ne izređaju sve iz njene grupe.</div>
-        </article>
-
-        <article class="status-summary-card notify-card">
-          <div class="status-summary-copy">
-            <strong class="notify-card-title">${renderLineIcon("summary")}Rezime dana</strong>
-            <div class="footer-note">${NATIVE_APP ? "Uveče stiže podsetnik da pogledaš dan: kalorije u odnosu na cilj, makroi, voda i koraci." : "Uveče: koliko si pojeo u odnosu na cilj, makroi, voda i koraci."}</div>
+`,
+          body: `
+          <div class="notify-label">Koliko često</div>
+          ${renderNotifyChips("support.perDay", n.support.perDay, [[1, "1 dnevno"], [2, "2 dnevno"], [3, "3 dnevno"]])}
+          <div class="notify-time-row">
+            ${renderNotifyTime("support.from", n.support.from, "Od")}
+            ${renderNotifyTime("support.to", n.support.to, "Do")}
           </div>
-          ${renderNotifyToggle("summary.on", n.summary.on, "Pošalji mi rezime dana")}
+          <div class="footer-note">U spisku je ${getSupportMessageCount()} poruka u šest grupa; ista se ne ponavlja dok se ne izređaju sve iz njene grupe.</div>
+`,
+        })}
+        ${renderNotifyCard({
+          icon: "summary",
+          title: "Rezime dana",
+          path: "summary.on",
+          on: n.summary.on,
+          label: "Pošalji mi rezime dana",
+          text: `${NATIVE_APP ? "Uveče stiže podsetnik da pogledaš dan: kalorije u odnosu na cilj, makroi, voda i koraci." : "Uveče: koliko si pojeo u odnosu na cilj, makroi, voda i koraci."}`,
+          body: `
           <div class="notify-time-row">${renderNotifyTime("summary.time", n.summary.time, "U koliko sati")}</div>
-        </article>
+`,
+        })}
       </div>
     </section>`;
 }
@@ -11145,7 +11182,7 @@ function renderWorkspaceHeader() {
   const headerTitle = navGroup.navTabs && state.activeTab !== "nutrition" ? navGroup.label : activeTab.label;
 
   return `
-    <section class="workspace-header section">
+    <section class="workspace-header section${navGroup.navTabs && navGroup.navTabs.some(([id]) => id === state.activeTab) ? " has-title-tabs" : ""}">
       <div class="workspace-header-top">
         <div class="workspace-header-copy">
           <span class="workspace-header-eyebrow">${tabMeta.eyebrow}</span>
@@ -18819,16 +18856,22 @@ function renderRunningTab() {
     ${
       IS_NATIVE_IOS
         ? `<section class="section running-health-note">
-            <p class="footer-note">${
-              isHealthKitConnected()
-                ? "Trčanja sa sata stižu sama iz Apple Zdravlja: distanca, vreme i puls. Tip i napomenu dopuni ikonicom za izmenu."
-                : "Poveži Apple Zdravlje i trčanja sa sata stižu sama, sa distancom, vremenom i pulsom."
-            }</p>
-            <div class="run-import-bar">${
-              isHealthKitConnected()
-                ? `<button class="ghost-button button-with-icon run-import-button" type="button" data-action="sync-health">${renderButtonContent("Proveri Zdravlje", "refresh")}</button>`
-                : `<button class="solid-button button-with-icon run-import-button" type="button" data-action="connect-health">${renderButtonContent("Poveži Zdravlje", "heart")}</button>`
-            }</div>
+            <div class="health-connect-row">
+              <span class="today-more-icon today-more-icon--health" aria-hidden="true">${phIcon("heart", "fill")}</span>
+              <div class="section-disclosure-copy">
+                <h2>Apple Zdravlje</h2>
+                <p>${
+                  isHealthKitConnected()
+                    ? "Trčanja sa sata stižu sama: distanca, vreme i puls. Tip i napomenu dopuni ikonicom za izmenu."
+                    : "Trčanja sa sata stižu sama, sa distancom, vremenom i pulsom."
+                }</p>
+              </div>
+              ${
+                isHealthKitConnected()
+                  ? `<button class="ghost-button health-connect-button" type="button" data-action="sync-health">Osveži</button>`
+                  : `<button class="ghost-button health-connect-button" type="button" data-action="connect-health">Poveži</button>`
+              }
+            </div>
           </section>`
         : ""
     }
@@ -19631,7 +19674,7 @@ function renderGoalsTab() {
   ];
 
   const gView = ["cilj", "nedeljno", "nalog", "obavestenja"].includes(state.goalsView) ? state.goalsView : "cilj";
-  const gSegNav = `<div class="seg-nav">${[["cilj", "Cilj"], ["nedeljno", "Nedeljno"], ["nalog", "Nalog"], ["obavestenja", "Obaveštenja"]]
+  const gSegNav = `<div class="seg-nav sub-tabs">${[["cilj", "Cilj"], ["nedeljno", "Nedeljno"], ["nalog", "Nalog"], ["obavestenja", "Obaveštenja"]]
     .map(([id, label]) => `<button type="button" class="seg-nav-btn ${id === gView ? "is-active" : ""}" data-action="set-goals-view" data-view="${id}">${label}</button>`)
     .join("")}</div>`;
 
@@ -23203,7 +23246,7 @@ function renderProgressTab() {
           ${empty.length ? `<p class="measure-empty-line">${escapeHtml(joinSerbianList(empty.map((field, index) => (index ? field.label.toLowerCase() : field.label))))} još nemaju unos. Upisuju se u „Dodaj merenje“.</p>` : ""}`;
       })()}
     </section>`;
-  const segNav = `<div class="seg-nav">${[["pregled", "Pregled"], ["merenja", "Merenja"], ["zdravlje", "Zdravlje"], ["slike", "Slike"]]
+  const segNav = `<div class="seg-nav sub-tabs">${[["pregled", "Pregled"], ["merenja", "Merenja"], ["zdravlje", "Zdravlje"], ["slike", "Slike"]]
     .map(([id, label]) => `<button type="button" class="seg-nav-btn ${id === view ? "is-active" : ""}" data-action="set-progress-view" data-view="${id}">${label}</button>`)
     .join("")}</div>`;
 
@@ -28788,9 +28831,7 @@ async function handleDocumentClick(event) {
         : Number(actionTarget.dataset.value);
     store.notifications = normalizeNotifications(settings, store.mealSchedule);
     persist();
-    if (action === "set-notify-option") {
-      render();
-    }
+    render();
     // U iOS aplikaciji dozvola se traži tek kad korisnik uključi podsetnik.
     if (NATIVE_APP && action === "toggle-notify" && settings[group][key] === true) {
       requestNativeNotifyPermission().then((granted) => granted && scheduleNativeNotifications(0));

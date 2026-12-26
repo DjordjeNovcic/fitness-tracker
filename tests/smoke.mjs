@@ -331,6 +331,17 @@ async function checkActions() {
     return { oneRow: new Set(tops).size === 1, scrolls: row.scrollWidth > row.clientWidth, pageWide: document.documentElement.scrollWidth > window.innerWidth + 1 };
   });
   if (!tileRow.oneRow || !tileRow.scrolls) fail("Danas", "pločice nisu jedan red koji se lista");
+  // Gornji tabovi na telefonu: naslov je prekidač (Trening / Trčanje) i staje u širinu ekrana.
+  await page.evaluate(() => (location.hash = "training"));
+  await page.waitForTimeout(500);
+  const titleTabs = await page.evaluate(() => {
+    const nav = document.querySelector(".group-seg-nav.title-tabs");
+    return nav ? { fits: nav.scrollWidth <= nav.clientWidth + 1, labels: [...nav.children].map((node) => node.textContent.trim()).join("|") } : null;
+  });
+  if (!titleTabs || titleTabs.labels !== "Trening|Trčanje" || !titleTabs.fits) fail("Gornji tabovi", `naslov-tabovi: ${JSON.stringify(titleTabs)}`);
+  await page.click('.group-seg-nav [data-tab="running"]');
+  await page.waitForTimeout(500);
+  if (!(await page.$('.group-seg-nav .is-active[data-tab="running"]'))) fail("Gornji tabovi", "dodir na „Trčanje“ ne menja tab");
   if (tileRow.pageWide) fail("Danas", "red pločica širi stranicu u stranu");
 
   errors.forEach((message) => fail("radnje", `JS greška: ${message}`));
@@ -480,6 +491,8 @@ async function checkNative() {
   await page.waitForTimeout(300);
   const water = page.locator('input[data-path="water.on"]');
   if (await water.count()) {
+    // Prekidač je desno u zaglavlju kartice; na sredinu ekrana, da ga traka sa tabovima ne pokrije.
+    await water.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     if (!(await water.isChecked())) await water.click({ force: true });
     await page.waitForTimeout(2500);
     const notify = await page.evaluate(() => ({
@@ -495,6 +508,7 @@ async function checkNative() {
   // iOS ograničenje od 64 zakazana obaveštenja.
   const support = page.locator('input[data-path="support.on"]');
   if (await support.count()) {
+    await support.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     if (!(await support.isChecked())) await support.click({ force: true });
     await page.waitForTimeout(2500);
     const info = await page.evaluate(() => {
