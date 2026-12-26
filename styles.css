@@ -26186,3 +26186,63 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+
+/* ==========================================================================
+   3.5 — meniji radnji kao iOS lista: ikonica + naziv, tanke linije, brisanje crveno i na dnu.
+   ========================================================================== */
+:root[data-theme] .app-main .meal-card .meal-secondary-actions {
+  display: grid;
+  gap: 0;
+  margin-top: 10px;
+  padding: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  overflow: hidden;
+}
+:root[data-theme] .app-main .meal-card .meal-secondary-actions .meal-secondary-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: 0 0.5px 0 var(--ios-hairline);
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+}
+:root[data-theme] .app-main .meal-card .meal-secondary-actions .meal-secondary-action:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+:root[data-theme] .app-main .meal-card .meal-secondary-actions .meal-secondary-action svg { flex: none; width: 18px; height: 18px; color: var(--accent-ink, var(--accent)); }
+:root[data-theme] .app-main .meal-card .meal-secondary-actions .meal-secondary-action--danger { order: 9; box-shadow: none; color: var(--danger, #c0392b); }
+:root[data-theme] .app-main .meal-card .meal-secondary-actions .meal-secondary-action--danger svg { color: inherit; }
+
+/* Namirnica: radnje u jednom redu, bez okvira. */
+:root[data-theme] .app-main .food-row-actions { display: flex; flex-wrap: nowrap; gap: 8px; }
+:root[data-theme] .app-main .food-row-actions > button { flex: 1 1 0; min-width: 0; min-height: 40px; padding-inline: 10px; white-space: nowrap; }
+:root[data-theme] .app-main .danger-button { border-color: transparent; }
+
+/* Uvidi: period kao segmentirana kontrola na tamnoj kartici. */
+:root[data-theme] .app-main .insights-period {
+  display: inline-flex;
+  gap: 0;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.14);
+}
+:root[data-theme] .app-main .insights-period .chip {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 0.8125rem;
+}
+:root[data-theme] .app-main .insights-period .chip.is-active { background: #fff; color: #0f3a44; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }

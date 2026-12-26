@@ -15842,20 +15842,20 @@ function renderPlanTab(entries) {
                             ? `<div class="meal-secondary-actions">
                                 ${
                                   !isMealReadOnly && mealEntries.filter((entry) => !entry.recipeGroupId).length >= 2
-                                    ? `<button class="meal-secondary-action" type="button" data-action="start-meal-merge" data-meal-label="${escapeHtml(mealLabel)}">Spoji u jedan obrok</button>`
+                                    ? `<button class="meal-secondary-action" type="button" data-action="start-meal-merge" data-meal-label="${escapeHtml(mealLabel)}">${phIcon("grid", "bold")}<span>Spoji u jedan obrok</span></button>`
                                     : ""
                                 }
                                 ${
                                   !isMealReadOnly && mealEntries.length
-                                    ? `<button class="meal-secondary-action" type="button" data-action="open-meal-prep" data-meal-label="${escapeHtml(mealLabel)}">Pripremi za više dana</button>
-                                <button class="meal-secondary-action" type="button" data-action="save-meal-as-favorite" data-meal-label="${escapeHtml(mealLabel)}">Sačuvaj kao recept</button>
-                                <button class="meal-secondary-action meal-secondary-action--danger" type="button" data-action="delete-plan-meal" data-meal-label="${escapeHtml(mealLabel)}">Obriši obrok</button>`
+                                    ? `<button class="meal-secondary-action" type="button" data-action="open-meal-prep" data-meal-label="${escapeHtml(mealLabel)}">${phIcon("copy", "bold")}<span>Pripremi za više dana</span></button>
+                                <button class="meal-secondary-action" type="button" data-action="save-meal-as-favorite" data-meal-label="${escapeHtml(mealLabel)}">${phIcon("save", "bold")}<span>Sačuvaj kao recept</span></button>
+                                <button class="meal-secondary-action meal-secondary-action--danger" type="button" data-action="delete-plan-meal" data-meal-label="${escapeHtml(mealLabel)}">${phIcon("delete", "bold")}<span>Obriši obrok</span></button>`
                                     : ""
                                 }
                                 ${
                                   getMealNote(mealLabel)
                                     ? ""
-                                    : `<button class="meal-secondary-action" type="button" data-action="edit-meal-note" data-meal-label="${escapeHtml(mealLabel)}">Dodaj belešku</button>`
+                                    : `<button class="meal-secondary-action" type="button" data-action="edit-meal-note" data-meal-label="${escapeHtml(mealLabel)}">${phIcon("edit", "bold")}<span>Dodaj belešku</span></button>`
                                 }
                               </div>`
                             : ""
