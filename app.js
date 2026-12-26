@@ -10644,8 +10644,8 @@ function renderNotificationsSection() {
       ${renderSectionLead("Obaveštenja", "")}
       <p class="footer-note notifications-lead">${
         NATIVE_APP
-          ? "Podsetnici stižu kao obaveštenja na ovom telefonu, tačno u minut, i kad je aplikacija zatvorena. Na vodi je dugme „+250 ml“, a na obroku „Pojedeno“. Zakazuju se za 4 dana unapred i osvežavaju kad otvoriš aplikaciju."
-          : "Podsetnici stižu kao obaveštenja u iOS aplikaciji Fit Tracker. Podešavanja ovde važe i tamo, jer idu preko tvog naloga."
+          ? "Stižu na ovaj telefon tačno u minut, i kad je aplikacija zatvorena."
+          : "Stižu u iOS aplikaciji Fit Tracker; podešavanja odavde važe i tamo."
       }</p>
       ${renderNativeNotifyStatus()}
       <div class="settings-grid notify-grid">
@@ -10655,7 +10655,7 @@ function renderNotificationsSection() {
           path: "meals.on",
           on: n.meals.on,
           label: "Podseti me za obroke",
-          text: `U vreme obroka stiže šta je u planu (stavke, kcal, beleška). Ne stiže za prazan ili već pojeden obrok.`,
+          text: `U vreme obroka stiže šta je u planu (stavke, kcal, beleška)${NATIVE_APP ? ", sa dugmetom „Pojedeno“" : ""}. Ne stiže za prazan ili već pojeden obrok.`,
           // Satnica se vidi i na karticama obroka na Danas, pa ostaje i kad je podsetnik isključen.
           always: `
           <div class="notify-label">Satnica obroka</div>
@@ -10684,7 +10684,7 @@ function renderNotificationsSection() {
           label: "Podseti me da pijem vodu",
           text: `${
               NATIVE_APP
-                ? `U zadatim razmacima stiže podsetnik da popiješ čašu vode (cilj ${formatDecimal(waterGoal / 1000, 1)} L dnevno).`
+                ? `U zadatim razmacima stiže podsetnik da popiješ čašu vode, sa dugmetom „+250 ml“ (cilj ${formatDecimal(waterGoal / 1000, 1)} L dnevno).`
                 : `U zadatim razmacima proveri koliko si popio. Ako kasniš za ciljem (${formatDecimal(waterGoal / 1000, 1)} L, raspoređeno kroz dan), stiže „popij vode“. Ako si u planu, ćuti.`
             }`,
           body: `

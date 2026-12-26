@@ -26475,3 +26475,42 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
   :root[data-theme] .app-main .workspace-header + .seg-nav.sub-tabs.sub-tabs { gap: 0 16px; }
   :root[data-theme] .app-main > .seg-nav.sub-tabs .seg-nav-btn { font-size: 1rem; }
 }
+
+/* „Ova / Sledeća“ u istom stilu kao gornji tabovi: tekst sa crtom, bez kapsule. */
+:root[data-theme] .app-main .hero-week-toggle.hero-week-toggle {
+  display: inline-flex;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-theme] .app-main .hero-week-toggle.hero-week-toggle .hero-week-chip.hero-week-chip {
+  position: relative;
+  min-height: 34px;
+  padding: 4px 0 7px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+:root[data-theme] .app-main .hero-week-toggle.hero-week-toggle .hero-week-chip.hero-week-chip.is-active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+:root[data-theme] .app-main .hero-week-toggle.hero-week-toggle .hero-week-chip.hero-week-chip.is-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
