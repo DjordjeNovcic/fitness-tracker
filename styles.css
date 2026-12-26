@@ -25864,3 +25864,98 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
 }
 :root[data-theme] .app-main .plan-meals-section .meal-card .meal-card-content { margin-left: 0; }
 :root[data-theme] .app-main .plan-meals-section .meal-card .meal-entry .meal-entry-body { padding-left: 0; }
+
+/* ==========================================================================
+   3.3 — ostali ekrani po uzoru na obroke.
+   ========================================================================== */
+/* Recepti: svaki recept je svoja kartica; naslov i pretraga stoje iznad. */
+:root[data-theme] .app-main section.section.recipes-library-section {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-theme] .app-main .recipes-library-section > .section-header { padding: 0 2px; }
+:root[data-theme] .app-main .recipes-library-section > .section-header h2 {
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+:root[data-theme] .app-main .recipes-library-section .foods-search { background: var(--surface); box-shadow: var(--ft-card-shadow); }
+:root[data-theme] .app-main .recipes-library-section .recipes-library-stack { gap: 10px; margin-top: 12px; }
+:root[data-theme] .app-main .recipes-library-section .recipes-library-stack > .recipe-library-card {
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--ft-card-shadow);
+}
+:root[data-theme] .app-main .recipe-library-card .recipe-library-head h3 {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+:root[data-theme] .app-main .recipe-library-card .recipe-library-stat-macros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+:root[data-theme] .app-main .recipe-library-card .recipe-library-stat-macros .mm { display: inline-flex; align-items: center; white-space: nowrap; }
+:root[data-theme] .app-main .recipe-library-card .recipe-library-stat-macros b { margin-left: 4px; color: var(--ink); }
+:root[data-theme] .app-main .recipe-library-card .recipe-library-stat-kcal strong { font-family: ui-rounded, "SF Pro Rounded", var(--ft-font); }
+
+/* Rutina: redovi bez okvira, tanka linija između (kao stavke obroka). */
+:root[data-theme] .app-main :is(.routine-habit-stack, .routine-task-stack, .routine-streak-stack) { gap: 0; }
+:root[data-theme] .app-main .routine-card {
+  padding: 10px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: 0 0.5px 0 var(--ios-hairline);
+}
+:root[data-theme] .app-main .routine-card:last-child { box-shadow: none; }
+
+/* Okrugla dugmad (info, plus): bez prstena, siva podloga. */
+:root[data-theme] .app-main :is(.help-note:not(.help-note--inline) > summary, .form-collapse-icon:not(.form-collapse-icon--chevron)) {
+  border-color: transparent;
+  background: var(--ios-fill);
+}
+/* Recept: kcal i „Dodaj u plan“ u istom redu, makroi ispod preko cele širine. */
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card .recipe-library-stats { display: contents; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card .recipe-library-body > :not(.recipe-library-copy):not(.recipe-library-meta) { order: 5; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card .recipe-library-stat-kcal { order: 1; align-self: center; margin-top: 4px; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card .recipe-library-body > .recipe-library-actions { order: 2; align-self: center; margin-top: 4px; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card .recipe-library-stat-macros {
+  order: 3;
+  grid-column: 1 / -1;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  gap: 4px 14px;
+}
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card .recipe-library-stat-total { order: 4; grid-column: 1 / -1; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card .recipe-library-body { grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card .recipe-library-body > * { grid-column: 1 / -1; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card .recipe-library-stat-kcal { grid-column: 1; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card .recipe-library-body > .recipe-library-actions { grid-column: 2; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card:not(.is-collapsed) .recipe-library-body > .recipe-library-actions { grid-column: 1 / -1; order: 6; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card.is-collapsed .recipe-library-body > .recipe-library-actions.entry-actions { order: 2; }
+:root[data-theme] .app-main .recipes-library-stack .recipe-library-card:not(.is-collapsed) .recipe-library-body > .recipe-library-actions.entry-actions { order: 6; }
+/* Prazna dnevna kartica (dan odmora): samo naslov i red teksta, bez praznog reda mreže. */
+:root[data-theme] .app-main .day-card.is-empty { display: block; }
+/* Prazna stanja: mirniji tekst na sivoj podlozi umesto golog pasusa. */
+:root[data-theme] .app-main .section > .empty,
+:root[data-theme] .app-main .section .stack > .empty:only-child {
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}

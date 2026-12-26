@@ -15385,8 +15385,8 @@ function renderRecipesTab() {
                               .join("")}
                           </div>
                           <div class="recipe-library-stats">
-                            <span class="recipe-library-stat-kcal"><strong>${roundValue(favorite.perServingTotals.kcal, 0)}</strong> kcal${favorite.servings > 1 ? ` <span class="recipe-library-stat-sub">po porciji</span>` : ""}</span>${renderMacroSplitBar(favorite.perServingTotals.protein, favorite.perServingTotals.carbs, favorite.perServingTotals.fat)}
-                            <span class="recipe-library-stat-macros">P ${roundValue(favorite.perServingTotals.protein, 0)} · UH ${roundValue(favorite.perServingTotals.carbs, 0)} · M ${roundValue(favorite.perServingTotals.fat, 0)} g</span>
+                            <span class="recipe-library-stat-kcal"><strong>${roundValue(favorite.perServingTotals.kcal, 0)}</strong> kcal${favorite.servings > 1 ? ` <span class="recipe-library-stat-sub">po porciji</span>` : ""}</span>
+                            <span class="recipe-library-stat-macros"><span class="mm"><span class="mdot mdot--p" aria-hidden="true"></span>P <b>${roundValue(favorite.perServingTotals.protein, 0)} g</b></span><span class="mm"><span class="mdot mdot--c" aria-hidden="true"></span>UH <b>${roundValue(favorite.perServingTotals.carbs, 0)} g</b></span><span class="mm"><span class="mdot mdot--f" aria-hidden="true"></span>M <b>${roundValue(favorite.perServingTotals.fat, 0)} g</b></span></span>
                             ${getRecipeServingCount(favorite) > 1 ? `<span class="recipe-library-stat-total">Ceo recept ${roundValue(favorite.totals.kcal, 0)} kcal</span>` : ""}
                           </div>
                           ${
