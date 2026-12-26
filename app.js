@@ -3290,10 +3290,42 @@ function persistLocal(rollback) {
   }
 }
 
+// Ista namirnica dodata više puta u isti obrok (npr. „Ulje od koštica grožđa“
+// 3 g + 5 g + 5 g + 5 g) postaje jedan red sa zbirom. Sastojci recepta i
+// stavke sa različitim čekiranjem se ne diraju.
+function mergeDuplicatePlanEntries(entries) {
+  if (!Array.isArray(entries) || entries.length < 2) {
+    return entries;
+  }
+  const firstByKey = new Map();
+  const merged = [];
+  let changed = false;
+  entries.forEach((entry) => {
+    if (!entry || entry.recipeGroupId || !entry.foodId) {
+      merged.push(entry);
+      return;
+    }
+    const key = [entry.weekday, normalizeWeekTrack(entry.weekTrack), normalizeMealLabel(entry.mealLabel), entry.foodId, entry.done ? 1 : 0].join("|");
+    const first = firstByKey.get(key);
+    if (!first) {
+      const copy = { ...entry };
+      firstByKey.set(key, copy);
+      merged.push(copy);
+      return;
+    }
+    first.grams = roundValue(toNumber(first.grams) + toNumber(entry.grams), 1);
+    if (state.lastAddedEntryId === entry.id) state.lastAddedEntryId = first.id;
+    if (state.editingEntryId === entry.id) state.editingEntryId = first.id;
+    changed = true;
+  });
+  return changed ? merged : entries;
+}
+
 function persist(rollback) {
   if (accountDeletionInProgress) {
     return;
   }
+  store.weeklyPlanEntries = mergeDuplicatePlanEntries(store.weeklyPlanEntries);
   localMutationCounter += 1;
   try {
     recordTodaySnapshot();
@@ -12635,13 +12667,14 @@ function coffeeCupsLabel(cups) {
 // su pločice u dve kolone (vrednost i jedna radnja na dohvat palca), a
 // kalorije treninga i težina manji redovi ispod. Pločica koja ima otvoren
 // unos zauzme obe kolone, da polja ne budu zgnječena.
-function renderTodayTile({ key, icon, label, value, meta = "", action = "", undo = "", editor = "", done = false }) {
+function renderTodayTile({ key, icon, label, value, meta = "", action = "", headAction = "", undo = "", editor = "", done = false }) {
   return `
       <div class="today-tile today-tile--${key}${done ? " is-done" : ""}${editor ? " is-editing" : ""}">
         <div class="today-tile-head">
           <span class="today-tile-icon" aria-hidden="true">${renderLineIcon(icon)}</span>
           <span class="today-tile-label">${label}</span>
           ${undo}
+          ${headAction}
         </div>
         <div class="today-tile-main">
           <span class="today-tile-value">${value}</span>
@@ -13001,7 +13034,13 @@ function renderPlanGlanceRows() {
             <button class="solid-button" type="button" data-action="set-steps">Sačuvaj</button>
           </div>`
         : "",
-      action: `<button class="today-btn ${state.stepsEditOpen ? "is-active" : ""}" type="button" data-action="toggle-steps-edit" aria-label="${state.stepsEditOpen ? "Zatvori unos koraka" : "Unesi korake"}">${state.stepsEditOpen ? "Zatvori" : "Unesi"}</button>`,
+      // Kad koraka ima, broj dobija ceo red (2.248 se sekao na „2.2…“), a
+      // izmena je mala olovka u zaglavlju pločice.
+      action: steps > 0 || state.stepsEditOpen ? "" : `<button class="today-btn" type="button" data-action="toggle-steps-edit" aria-label="Unesi korake">Unesi</button>`,
+      headAction:
+        steps > 0 || state.stepsEditOpen
+          ? `<button class="today-btn today-btn--icon ${state.stepsEditOpen ? "is-active" : ""}" type="button" data-action="toggle-steps-edit" aria-label="${state.stepsEditOpen ? "Zatvori unos koraka" : "Izmeni korake"}">${phIcon(state.stepsEditOpen ? "close" : "edit", "bold")}</button>`
+          : "",
     }),
     renderPlanCoffeeTile(),
     renderPlanSleepTile(logDate),
@@ -13061,7 +13100,11 @@ function renderPlanSleepTile(date = getTodayDateValue()) {
           <button class="solid-button" type="button" data-action="save-sleep">Sačuvaj</button>
         </div>`
       : "",
-    action: `<button class="today-btn ${open ? "is-active" : ""}" type="button" data-action="toggle-sleep-edit" aria-label="${open ? "Zatvori unos sna" : hours > 0 ? "Izmeni san i energiju" : "Unesi san i energiju"}">${open ? "Zatvori" : hours > 0 ? "Izmeni" : "Unesi"}</button>`,
+    action: hours > 0 || open ? "" : `<button class="today-btn" type="button" data-action="toggle-sleep-edit" aria-label="Unesi san i energiju">Unesi</button>`,
+    headAction:
+      hours > 0 || open
+        ? `<button class="today-btn today-btn--icon ${open ? "is-active" : ""}" type="button" data-action="toggle-sleep-edit" aria-label="${open ? "Zatvori unos sna" : "Izmeni san i energiju"}">${phIcon(open ? "close" : "edit", "bold")}</button>`
+        : "",
   });
 }
 
@@ -13644,7 +13687,7 @@ function renderMealMergePanel(mealLabel, mealEntries) {
       <label class="sr-only" for="meal-merge-name">Naziv obroka</label>
       <input id="meal-merge-name" class="meal-merge-name" type="text" maxlength="80" placeholder="Naziv, npr. Salata" autocomplete="off" value="${escapeHtml(state.mergeName)}" />
       ${state.mergeError ? `<p class="meal-merge-error" role="alert">${escapeHtml(state.mergeError)}</p>` : ""}
-      <p class="footer-note">Sačuva se i kao recept, pa ga posle dodaješ kroz „Dodaj obrok“.</p>
+      <p class="footer-note">Sačuva se i kao recept, pa ga posle dodaješ kroz „+ Obrok“.</p>
       <div class="meal-note-actions">
         <button class="ghost-button" type="button" data-action="cancel-meal-merge">Otkaži</button>
         <button class="solid-button" type="button" data-action="confirm-meal-merge" data-meal-label="${escapeHtml(mealLabel)}" ${selected.length ? "" : "disabled"}>Spoji</button>
@@ -14488,7 +14531,7 @@ function renderPlanTab(entries) {
           : ""
       }
       ${renderCopyDayButton(entries, isDayLocked)}
-      ${renderHelpNote("<strong>„Brzi unos“</strong> gore desno primi ceo obrok u jednoj rečenici („200 g piletine, 150 pirinča i 2 jajeta u ručak“), prepozna namirnice iz tvoje baze, a ti potvrdiš. Ili otvori obrok pa <strong>„Dodaj namirnicu“</strong> jednu po jednu. <strong>Tapni namirnicu</strong> u obroku da joj promeniš količinu ili je obrišeš. Kad pojedeš obrok, <strong>tapni krug levo od naziva</strong>: tek tad se računa u preostale kalorije i u dnevnik. <strong>Pripremi za više dana</strong> (u otvorenom obroku) kopira obrok na više dana odjednom, a <strong>Alati za plan</strong> ispod prebacuju ceo dan na drugi. P, UH i M su proteini, ugljeni hidrati i masti. Plan je nedeljni šablon, isti je svake nedelje dok ga ne promeniš.")}
+      ${renderHelpNote("<strong>„Brzi unos“</strong> gore desno primi ceo obrok u jednoj rečenici („200 g piletine, 150 pirinča i 2 jajeta u ručak“), prepozna namirnice iz tvoje baze, a ti potvrdiš. Ili otvori obrok pa <strong>„+ Namirnica“</strong> jednu po jednu, a <strong>„+ Obrok“</strong> ubacuje sačuvan recept. <strong>Tapni namirnicu</strong> u obroku da joj promeniš količinu ili je obrišeš. Kad pojedeš obrok, <strong>tapni krug levo od naziva</strong>: tek tad se računa u preostale kalorije i u dnevnik. <strong>Pripremi za više dana</strong> (u otvorenom obroku) kopira obrok na više dana odjednom, a <strong>Alati za plan</strong> ispod prebacuju ceo dan na drugi. P, UH i M su proteini, ugljeni hidrati i masti. Plan je nedeljni šablon, isti je svake nedelje dok ga ne promeniš.")}
       <div class="stack">
         ${
           planMeals.length
@@ -14558,11 +14601,6 @@ function renderPlanTab(entries) {
                             mealEntries.length
                               ? `<div class="meal-head-kcal">
                                   <strong>${isMealPartial ? `<span class="meal-kcal-eaten">${eatenMealKcal}</span> / ` : ""}${roundValue(mealTotals.kcal, 0)}<span class="meal-head-unit"> kcal</span></strong>
-                                  ${
-                                    calorieGoal > 0
-                                      ? `<span class="meal-share-pct" title="Udeo u dnevnom cilju">${Math.round((mealTotals.kcal / calorieGoal) * 100)} % dana</span>`
-                                      : ""
-                                  }
                                 </div>
                                 <button
                                   class="ghost-button meal-collapse-toggle"
@@ -14579,7 +14617,7 @@ function renderPlanTab(entries) {
                         </div>
                         ${
                           mealEntries.length && !isMealCollapsed
-                            ? `<div class="meal-head-macros" aria-label="Makroi obroka"><span class="mm"><span class="mdot mdot--p" aria-hidden="true"></span>Proteini <b>${roundValue(mealTotals.protein, 0)} g</b></span><span class="mm"><span class="mdot mdot--c" aria-hidden="true"></span>UH <b>${roundValue(mealTotals.carbs, 0)} g</b></span><span class="mm"><span class="mdot mdot--f" aria-hidden="true"></span>Masti <b>${roundValue(mealTotals.fat, 0)} g</b></span></div>`
+                            ? `<div class="meal-head-macros" aria-label="Makroi obroka"><span class="mm"><span class="mdot mdot--p" aria-hidden="true"></span>P <b>${roundValue(mealTotals.protein, 0)} g</b></span><span class="mm"><span class="mdot mdot--c" aria-hidden="true"></span>UH <b>${roundValue(mealTotals.carbs, 0)} g</b></span><span class="mm"><span class="mdot mdot--f" aria-hidden="true"></span>M <b>${roundValue(mealTotals.fat, 0)} g</b></span>${calorieGoal > 0 ? `<span class="meal-share-pct" title="Udeo u dnevnom cilju">${Math.round((mealTotals.kcal / calorieGoal) * 100)} % dana</span>` : ""}</div>`
                             : ""
                         }
                       </div>
@@ -14613,14 +14651,14 @@ function renderPlanTab(entries) {
                               ? renderPlanEntryComposer(meals, companionSuggestions, draftFood)
                               : isPickingRecipeForMeal(mealLabel)
                                 ? renderMealRecipePicker(mealLabel)
-                                : `<div class="meal-add-rows"><button class="meal-add-row" type="button" data-action="start-add-to-meal" data-meal-label="${escapeHtml(mealLabel)}">
+                                : `<div class="meal-add-rows"><button class="meal-add-row" type="button" data-action="start-add-to-meal" data-meal-label="${escapeHtml(mealLabel)}" aria-label="Dodaj namirnicu">
                                   ${phIcon("add", "bold")}
-                                  <span>Dodaj namirnicu</span>
+                                  <span>Namirnica</span>
                                 </button>${
                                   (store.favoriteMeals || []).length
-                                    ? `<button class="meal-add-row" type="button" data-action="open-meal-recipe-picker" data-meal-label="${escapeHtml(mealLabel)}">
+                                    ? `<button class="meal-add-row" type="button" data-action="open-meal-recipe-picker" data-meal-label="${escapeHtml(mealLabel)}" aria-label="Dodaj obrok ili recept">
                                   ${phIcon("add", "bold")}
-                                  <span>Dodaj obrok</span>
+                                  <span>Obrok</span>
                                 </button>`
                                     : ""
                                 }${
@@ -16680,9 +16718,11 @@ function renderTrainingTab() {
         : ""
     }
 
-    <div class="section-toolbox">
+    <h2 class="today-group-title section-group-title">Evidencija</h2>
+    <div class="section-toolbox section-toolbox--list">
     <details id="training-progress-details" class="section form-collapse form-collapse--view" ${state.trainingProgressOpen ? "open" : ""}>
       <summary>
+        <span class="today-more-icon today-more-icon--progress" aria-hidden="true">${phIcon("progress", "fill")}</span>
         <span class="form-collapse-title">Napredak po vežbi</span>
         ${renderCollapseHint(
           progressGroups.length
@@ -16741,6 +16781,7 @@ function renderTrainingTab() {
       recentProgressLogs.length
         ? `<details class="section form-collapse form-collapse--view" ${isRowMenuGroupActive("progress-") ? "open" : ""}>
       <summary>
+        <span class="today-more-icon today-more-icon--recent" aria-hidden="true">${phIcon("clock", "bold")}</span>
         <span class="form-collapse-title">Poslednji unosi</span>
         ${renderCollapseHint(formatDateValueLabel(normalizeDateValue(recentProgressLogs[0].date)).replace(/ \d{4}\.$/, ""))}
         <span class="form-collapse-icon form-collapse-icon--chevron" aria-hidden="true">${renderChevronIcon(false)}</span>
@@ -16777,6 +16818,7 @@ function renderTrainingTab() {
 
     <details class="section form-collapse form-collapse--view" ${isRowMenuGroupActive("training-log-") ? "open" : ""}>
       <summary>
+        <span class="today-more-icon today-more-icon--notes" aria-hidden="true">${phIcon("edit", "bold")}</span>
         <span class="form-collapse-title">Beleške</span>
         ${renderCollapseHint(
           logs.length
@@ -21968,12 +22010,14 @@ function renderProgressTab() {
         : `
     <div class="progress-overview-grid">
       <div class="progress-overview-col">
+        <h2 class="today-group-title section-group-title">Telo</h2>
         ${renderWeightChartCard()}
         ${renderRecoveryCard()}
-        ${renderInsightsSection()}
         ${renderProgressSummary(summary)}
       </div>
       <div class="progress-overview-col">
+        <h2 class="today-group-title section-group-title">Ishrana i navike</h2>
+        ${renderInsightsSection()}
         ${renderWeeklyReportSection()}
         ${renderProgressHistorySection()}
       </div>
@@ -22577,6 +22621,14 @@ function syncDesktopLayoutVars() {
 window.addEventListener("resize", () => window.requestAnimationFrame(syncDesktopLayoutVars));
 
 function render() {
+  // Zatečeni duplikati (ista namirnica više puta u obroku) se spajaju jednom.
+  if (state.authReady) {
+    const mergedEntries = mergeDuplicatePlanEntries(store.weeklyPlanEntries);
+    if (mergedEntries !== store.weeklyPlanEntries) {
+      store.weeklyPlanEntries = mergedEntries;
+      window.setTimeout(() => persist(), 0);
+    }
+  }
   renderApp();
   syncThemeColor();
 }
@@ -24647,7 +24699,7 @@ async function handleDocumentClick(event) {
       return;
     }
     if (getFavoriteMealByName(name)) {
-      state.mergeError = `Recept „${name}“ već postoji. Daj drugo ime (npr. „${name} sa uljem“) ili ga dodaj kroz „Dodaj obrok“.`;
+      state.mergeError = `Recept „${name}“ već postoji. Daj drugo ime (npr. „${name} sa uljem“) ili ga dodaj kroz „+ Obrok“.`;
       render();
       requestAnimationFrame(() => document.getElementById("meal-merge-name")?.focus());
       return;

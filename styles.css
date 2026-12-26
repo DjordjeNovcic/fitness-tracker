@@ -25659,3 +25659,208 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
     background-size: calc(100% - 60px) 0.5px;
   }
 }
+
+/* ==========================================================================
+   3.2 — iste komponente svuda (iOS): dugmad bez ivica sa sivom podlogom,
+   polja za unos sa podlogom umesto okvira, sklopive kartice kao jedna lista.
+   ========================================================================== */
+:root[data-theme] .ghost-button:not(.icon-only-action):not(.meal-collapse-toggle):not(.password-toggle),
+:root[data-theme="dark"] .ghost-button:not(.icon-only-action):not(.meal-collapse-toggle):not(.password-toggle) {
+  border-color: transparent;
+  background: var(--ios-fill);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+:root[data-theme="dark"] .ghost-button:not(.icon-only-action):not(.meal-collapse-toggle):not(.password-toggle) { color: var(--accent); }
+:root[data-theme] .ghost-button:not(.icon-only-action):not(.meal-collapse-toggle):not(.password-toggle):hover { border-color: transparent; }
+:root[data-theme] .app-main .ghost-button.icon-only-action:not(.meal-collapse-toggle):not(.password-toggle) {
+  border-color: transparent;
+  background: var(--ios-fill);
+}
+:root[data-theme] .field :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea),
+:root[data-theme] .app-main :is(input[type="text"], input[type="number"], input[type="search"], input[type="email"], input[type="password"], input[type="date"], input[type="time"], select, textarea) {
+  border-color: transparent;
+  background-color: var(--ios-fill);
+  box-shadow: none;
+}
+:root[data-theme] .field :is(input, select, textarea):focus,
+:root[data-theme] .app-main :is(input[type="text"], input[type="number"], input[type="search"], input[type="email"], input[type="password"], input[type="date"], input[type="time"], select, textarea):focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--ft-focus-ring);
+}
+:root[data-theme] .app-main details.section { border-color: transparent; }
+
+/* Naslov grupe iznad više kartica (kao na Danas). */
+:root[data-theme] .app-main .section-group-title { margin: 10px 2px -2px; }
+
+/* Sklopive kartice jedna do druge = jedna lista sa ikonicama. */
+:root[data-theme] .app-main .section-toolbox--list {
+  gap: 0;
+  border-radius: var(--ft-card-radius, 22px);
+  background: var(--surface);
+  box-shadow: var(--ft-card-shadow);
+  overflow: hidden;
+}
+:root[data-theme] .app-main .section-toolbox--list > details.section {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+:root[data-theme] .app-main .section-toolbox--list > details.section + details.section {
+  background-image: linear-gradient(var(--ios-hairline), var(--ios-hairline));
+  background-repeat: no-repeat;
+  background-position: right top;
+  background-size: calc(100% - 60px) 0.5px;
+}
+:root[data-theme] .app-main .section-toolbox--list > details.section > summary { align-items: center; }
+:root[data-theme] .app-main .section-toolbox--list > details.section > summary .form-collapse-title { flex: 1 1 auto; }
+.today-more-icon--progress { --more: #0A84FF; }
+.today-more-icon--recent { --more: #8E8E93; }
+.today-more-icon--notes { --more: #F59F0A; }
+@media (max-width: 1359px) {
+  :root[data-theme] .app-frame--training .app-main > .section-group-title { order: 2; }
+}
+:root[data-theme] .app-main .progress-overview-col > .section-group-title:first-child { margin-top: 2px; }
+/* Hrana: pretraga i filteri bez okvira (iOS polje za pretragu). */
+:root[data-theme] .app-main .foods-search {
+  border-color: transparent;
+  background: var(--ios-fill);
+  box-shadow: none;
+}
+:root[data-theme] .app-main .foods-search input[type="search"] { background-color: transparent; }
+:root[data-theme] .app-main .foods-chip:not(.is-active) {
+  border-color: transparent;
+  background: var(--ios-fill);
+}
+
+/* ==========================================================================
+   Obroci 3.2 — svaki obrok je svoja kartica.
+   Zaglavlje: krug, naziv i vreme, kcal. Ispod: makroi + udeo u danu u jednom
+   redu, stavke bez uvlačenja, pa jedan red dugmadi (Namirnica, Obrok, Više).
+   ========================================================================== */
+:root[data-theme] .app-main .today-layout .plan-meals-section > .stack {
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+:root[data-theme] .app-main .today-layout .plan-meals-section > .stack > .meal-card {
+  margin: 0;
+  padding: 2px 14px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--ft-card-shadow);
+}
+:root[data-theme] .app-main .today-layout .plan-meals-section > .stack > .meal-card:has(.meal-status.is-next) {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent), var(--ft-card-shadow);
+}
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-card-header {
+  padding: 10px 0;
+  border: 0;
+}
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-head-kcal strong {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+/* Makroi + udeo u danu: jedan red preko cele širine kartice. */
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-head-macros {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  gap: 4px 14px;
+}
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-head-macros .meal-share-pct {
+  margin: 0 0 0 auto;
+  font-size: 0.8125rem;
+}
+/* Stavke: bez uvlačenja, tanka linija između. */
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-card-content {
+  padding: 4px 0 0;
+  border: 0;
+}
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-entry {
+  padding: 0;
+  border: 0;
+  box-shadow: 0 0.5px 0 var(--ios-hairline);
+}
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-entry:not(:has(~ .meal-entry)) { box-shadow: none; }
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-entry > .meal-entry-row {
+  padding: 9px 0;
+  min-height: 52px;
+}
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-entry .meal-entry-kcal {
+  font-family: ui-rounded, "SF Pro Rounded", var(--ft-font);
+  font-weight: 700;
+}
+:root[data-theme] .app-main .plan-meals-section .meal-card :is(.meal-ingr-toggle, .meal-ingr-panel, .meal-entry-group-items) { margin-left: 0; }
+/* Radnje: jedan red jednakih dugmadi. */
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-add-rows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 12px;
+  padding: 0;
+  border: 0;
+}
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-add-rows > :is(.meal-add-row, .meal-more-toggle) {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ios-fill);
+  color: var(--accent-strong);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+:root[data-theme="dark"] .app-main .plan-meals-section .meal-card .meal-add-rows > :is(.meal-add-row, .meal-more-toggle) { color: var(--accent); }
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-add-rows > .meal-more-toggle { flex: 0 0 auto; color: var(--ink); }
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-add-rows svg { width: 15px; height: 15px; flex: none; }
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-add-rows > :active { transform: scale(0.97); }
+
+/* Pločice: broj se nikad ne seče; izmena je olovka u zaglavlju. */
+:root[data-theme] .today-tile .today-tile-value {
+  overflow: visible;
+  white-space: nowrap;
+  text-overflow: clip;
+}
+:root[data-theme] .today-tile .today-btn--icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0;
+  border-radius: 50%;
+  position: relative;
+}
+:root[data-theme] .today-tile .today-btn--icon svg { width: 15px; height: 15px; }
+:root[data-theme] .today-tile .today-btn--icon::after { content: ""; position: absolute; inset: -6px; }
+:root[data-theme] .app-main .foods-chip:not(.is-active) .foods-chip-count {
+  background: transparent;
+  color: var(--muted);
+}
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-card-content { margin-left: 0; }
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-entry .meal-entry-body { padding-left: 0; }
