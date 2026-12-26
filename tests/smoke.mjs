@@ -308,6 +308,31 @@ async function checkActions() {
   const planAfter = await page.$$eval(".plan-meals-section .meal-card", (cards) => cards.map((card) => card.textContent.replace(/\s+/g, " ")).join("|"));
   if (planBefore !== planAfter) fail("Priprema hrane", "plan obroka se promenio posle pripreme");
 
+  // Profil: redovi su sklopljeni, otvara se jedan po jedan, a radnje su unutra.
+  await page.evaluate(() => (location.hash = "goals"));
+  await page.waitForTimeout(500);
+  await page.click('[data-action="set-goals-view"][data-view="nalog"]');
+  await page.waitForTimeout(400);
+  if (await page.$('[data-action="export-data"]')) fail("Profil", "redovi nisu sklopljeni na početku");
+  await page.click('[data-action="toggle-settings-row"][data-row="kopija"]');
+  await page.waitForTimeout(300);
+  if (!(await page.$('[data-action="export-data"]')) || !(await page.$("#import-json"))) fail("Profil", "„Rezervna kopija“ ne pokazuje izvoz i uvoz");
+  await page.click('[data-action="toggle-settings-row"][data-row="nalog"]');
+  await page.waitForTimeout(300);
+  const openRows = await page.$$eval(".sfold.is-open", (rows) => rows.length);
+  if (openRows !== 1 || !(await page.$('[data-action="sign-out"]'))) fail("Profil", `otvoreno redova: ${openRows}, ili nema „Odjavi se“`);
+  // Danas na telefonu: pločice su jedan red koji se lista i ne širi stranicu.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => (location.hash = "plan"));
+  await page.waitForTimeout(600);
+  const tileRow = await page.evaluate(() => {
+    const row = document.querySelector(".today-tiles");
+    const tops = [...row.children].map((tile) => Math.round(tile.getBoundingClientRect().top));
+    return { oneRow: new Set(tops).size === 1, scrolls: row.scrollWidth > row.clientWidth, pageWide: document.documentElement.scrollWidth > window.innerWidth + 1 };
+  });
+  if (!tileRow.oneRow || !tileRow.scrolls) fail("Danas", "pločice nisu jedan red koji se lista");
+  if (tileRow.pageWide) fail("Danas", "red pločica širi stranicu u stranu");
+
   errors.forEach((message) => fail("radnje", `JS greška: ${message}`));
   await close();
   console.log("  ✓ radnje (namirnica, tajmer, mapa tela, forma tokom čuvanja, priprema hrane)");

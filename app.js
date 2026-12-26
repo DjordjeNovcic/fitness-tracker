@@ -11910,16 +11910,6 @@ function renderPrivacyList() {
             </ul>`;
 }
 
-function renderPrivacyCard() {
-  return `
-        <details class="status-summary-card privacy-card">
-          <summary class="privacy-card-summary"><strong>Privatnost</strong><span class="privacy-card-hint">šta se čuva i gde</span>${renderChevronIcon(false)}</summary>
-          <div class="status-summary-copy">
-            ${renderPrivacyList()}
-          </div>
-        </details>`;
-}
-
 function renderDeleteAccountDialog() {
   if (!state.deleteAccountOpen || !state.authUser) {
     return "";
@@ -13792,7 +13782,7 @@ function renderPlanGlanceRows() {
   ].filter(Boolean);
   return `
     ${renderTodayActivityStrip(logDate)}
-    <div class="today-tiles">${tiles.join("")}</div>
+    <div class="today-tiles" data-keep-scroll="today-tiles">${tiles.join("")}</div>
     <div class="today-rows">
       ${renderPlanTrainingBurnRow()}
       ${renderPlanWeightRow()}
@@ -14012,6 +14002,21 @@ function renderHealthKitActivitySection() {
     if (activity.weightKg != null) pills.push({ text: `${formatDecimal(activity.weightKg, 1)} kg` });
   }
   const workouts = Array.isArray(activity?.workouts) ? activity.workouts : [];
+  // Nepovezano: jedan red sa dugmetom, bez pasusa usred liste „Još“.
+  if (!connected) {
+    return `
+    <section class="section plan-activity-section plan-health-section plan-health-connect">
+      <div class="health-connect-row">
+        <span class="today-more-icon today-more-icon--health" aria-hidden="true">${phIcon("heart", "fill")}</span>
+        <div class="section-disclosure-copy">
+          <h2>Apple Zdravlje</h2>
+          <p>Koraci, san, težina i treninzi stižu sami.</p>
+        </div>
+        <button class="ghost-button health-connect-button" type="button" data-action="connect-health">Poveži</button>
+      </div>
+      <p class="footer-note health-status" data-health-status role="status" ${state.healthKitStatus ? "" : "hidden"}>${escapeHtml(state.healthKitStatus || "")}</p>
+    </section>`;
+  }
   return `
     <details class="section form-collapse form-collapse--view plan-activity-section plan-health-section" open>
       <summary>
@@ -16253,7 +16258,7 @@ function renderFoodsAddFab() {
   return `
     <button class="foods-add-fab" type="button" data-action="open-food-editor-dialog" aria-label="Nova namirnica u bazi">
       ${phIcon("add", "bold")}
-      Nova namirnica
+      <span class="foods-add-fab-label">Nova namirnica</span>
     </button>
   `;
 }
@@ -20410,16 +20415,32 @@ function renderNutritionTab() {
   `;
 }
 
-// Jedan red podešavanja: naslov + opis levo, radnje desno (na telefonu ispod).
-function renderSettingsRow({ title, text = "", badge = "", actions = "", icon = "", iconVariant = "fill", tone = "" }) {
+// Jedan red podešavanja kao u iOS Podešavanjima: ikonica, naziv, kratko
+// stanje i strelica. Opis i dugmad se pokazuju tek kad se red otvori (jedan
+// po jedan); red sa `direct` vodi pravo na drugi ekran.
+function renderSettingsRow({ id, title, text = "", html = "", badge = "", status = "", actions = "", icon = "", iconVariant = "fill", tone = "", direct = "", danger = false }) {
+  const open = !direct && state.settingsOpenRow === id;
+  const head = `
+            <span class="settings-row-icon" style="--tone:${tone || "var(--ft-accent)"}" aria-hidden="true">${phIcon(icon, iconVariant)}</span>
+            <span class="sfold-title">${escapeHtml(title)}${badge ? `<span class="settings-row-badge">${escapeHtml(badge)}</span>` : ""}</span>
+            ${status ? `<span class="sfold-status">${escapeHtml(status)}</span>` : ""}
+            <span class="sfold-chevron" aria-hidden="true">${direct ? phIcon("chevron-right", "bold") : renderChevronIcon(open)}</span>`;
   return `
-        <div class="settings-row ${icon ? "has-icon" : ""}">
-          ${icon ? `<span class="settings-row-icon" style="--tone:${tone || "var(--ft-accent)"}" aria-hidden="true">${phIcon(icon, iconVariant)}</span>` : ""}
-          <div class="settings-row-copy">
-            <strong class="settings-row-title">${escapeHtml(title)}${badge ? `<span class="settings-row-badge">${escapeHtml(badge)}</span>` : ""}</strong>
-            ${text ? `<p class="settings-row-text">${escapeHtml(text)}</p>` : ""}
-          </div>
-          ${actions ? `<div class="settings-row-actions">${actions}</div>` : ""}
+        <div class="sfold ${open ? "is-open" : ""} ${danger ? "sfold--danger" : ""}">
+          ${
+            direct
+              ? `<button class="sfold-head" type="button" ${direct}>${head}</button>`
+              : `<button class="sfold-head" type="button" data-action="toggle-settings-row" data-row="${escapeHtml(id)}" aria-expanded="${open}">${head}</button>`
+          }
+          ${
+            open
+              ? `<div class="sfold-body">
+                   ${text ? `<p class="sfold-text">${escapeHtml(text)}</p>` : ""}
+                   ${html}
+                   ${actions ? `<div class="sfold-actions">${actions}</div>` : ""}
+                 </div>`
+              : ""
+          }
         </div>`;
 }
 
@@ -20466,7 +20487,9 @@ function renderAccountSection() {
       })()}
       <div class="settings-list">
         ${renderSettingsRow({
+          id: "nalog",
           title: "Nalog",
+          status: /uključena/i.test(String(state.syncStatus)) ? "sinhronizovan" : "",
           icon: "settings",
           iconVariant: "fill",
           tone: "#3478f6",
@@ -20477,6 +20500,8 @@ function renderAccountSection() {
         ${
           IS_NATIVE_IOS
             ? renderSettingsRow({
+                id: "zdravlje",
+                status: isHealthKitConnected() ? "povezano" : "nije povezano",
                 title: "Apple Zdravlje",
           icon: "heart",
           iconVariant: "fill",
@@ -20494,25 +20519,28 @@ function renderAccountSection() {
         ${
           NATIVE_APP && nativeBiometry.available
             ? renderSettingsRow({
+                id: "zakljucavanje",
+                status: isAppLockEnabled() ? "uključeno" : "isključeno",
                 title: "Zaključavanje aplikacije",
           icon: "lock",
           iconVariant: "fill",
           tone: "#5e5ce6",
-                badge: isAppLockEnabled() ? "uključeno" : "",
                 text: `Posle više od minuta van aplikacije traži se ${getBiometryLabel()}. Važi samo na ovom telefonu.`,
                 actions: `<button class="ghost-button" type="button" data-action="toggle-app-lock">${isAppLockEnabled() ? "Isključi" : `Uključi ${escapeHtml(getBiometryLabel())}`}</button>`,
               })
             : ""
         }
         ${renderSettingsRow({
+          id: "obavestenja",
           title: "Obaveštenja",
           icon: "bell",
           iconVariant: "fill",
           tone: "#ff6a2b",
-          text: `Satnica obroka i podsetnici (obroci, voda, trening, rezime dana) kao obaveštenja na telefonu.`,
-          actions: `<button class="ghost-button button-with-icon" type="button" data-action="set-goals-view" data-view="obavestenja">${renderButtonContent("Otvori obaveštenja", "go")}</button>`,
+          direct: `data-action="set-goals-view" data-view="obavestenja"`,
         })}
         ${renderSettingsRow({
+          id: "deljeni",
+          status: isSharedFoodsEnabled() ? "uključeno" : "isključeno",
           title: "Deljeni proizvodi",
           icon: "barcode",
           iconVariant: "regular",
@@ -20525,6 +20553,7 @@ function renderAccountSection() {
             </label>`,
         })}
         ${renderSettingsRow({
+          id: "kopija",
           title: "Rezervna kopija",
           icon: "save",
           iconVariant: "bold",
@@ -20534,12 +20563,21 @@ function renderAccountSection() {
             <label class="ghost-button button-with-icon" for="import-json">${renderButtonContent("Uvezi kopiju", "open")}</label>
             <input id="import-json" type="file" accept="application/json" hidden />`,
         })}
-        <div class="settings-row settings-row--privacy">${renderPrivacyCard()}</div>
+        ${renderSettingsRow({
+          id: "privatnost",
+          title: "Privatnost",
+          icon: "lock",
+          iconVariant: "fill",
+          tone: "#8e8e93",
+          html: renderPrivacyList(),
+        })}
       </div>
 
       <h3 class="settings-group-title">Brisanje</h3>
       <div class="settings-list settings-list--danger">
         ${renderSettingsRow({
+          id: "isprazni-plan",
+          danger: true,
           title: "Isprazni plan obroka",
           icon: "delete",
           iconVariant: "bold",
@@ -20550,7 +20588,9 @@ function renderAccountSection() {
         ${
           isDemoAccount()
             ? renderSettingsRow({
-                title: "Demo nalog",
+                id: "demo-reset",
+                danger: true,
+                title: "Vrati demo na početak",
           icon: "refresh",
           iconVariant: "bold",
           tone: "#e5484d",
@@ -20558,6 +20598,8 @@ function renderAccountSection() {
                 actions: `<button class="danger-button button-with-icon" type="button" data-action="reset-demo-data">${renderButtonContent("Vrati demo na početak", "refresh")}</button>`,
               })
             : `${renderSettingsRow({
+                id: "obrisi-podatke",
+                danger: true,
                 title: "Obriši sve podatke",
           icon: "delete",
           iconVariant: "bold",
@@ -20567,6 +20609,8 @@ function renderAccountSection() {
                 actions: `<button class="danger-button button-with-icon" type="button" data-action="delete-all-data">${renderButtonContent("Obriši sve podatke", "delete")}</button>`,
               })}
         ${renderSettingsRow({
+                id: "obrisi-nalog",
+                danger: true,
                 title: "Obriši nalog",
           icon: "delete",
           iconVariant: "bold",
@@ -23901,6 +23945,7 @@ function renderApp() {
   const preservedInnerScroll = [...document.querySelectorAll("[data-keep-scroll]")].map((el) => [
     el.dataset.keepScroll,
     el.scrollTop,
+    el.scrollLeft,
   ]);
 
   const valueMotionBefore = state.tabEnter ? null : captureValueMotion();
@@ -24121,12 +24166,19 @@ function renderApp() {
   syncFloatingColumn();
   syncDialogFocus();
   // Posle fokusa: focus() bi inače odskrolovao dijalog do prvog dugmeta.
-  preservedInnerScroll.forEach(([key, top]) => {
+  preservedInnerScroll.forEach(([key, top, left]) => {
     const el = document.querySelector(`[data-keep-scroll="${key}"]`);
     if (el) {
       el.scrollTop = top;
+      el.scrollLeft = left;
     }
   });
+  // Pločice na Danas se listaju u stranu: pločica sa otvorenim unosom
+  // (koraci, san) zauzima celu širinu i mora da bude u kadru.
+  const editingTile = document.querySelector(".today-tiles > .today-tile.is-editing");
+  if (editingTile && editingTile.parentElement.scrollWidth > editingTile.parentElement.clientWidth) {
+    editingTile.parentElement.scrollLeft = editingTile.offsetLeft - editingTile.parentElement.offsetLeft - 16;
+  }
   // Red grupa u biblioteci vežbi skroluje vodoravno; izabrana grupa mora
   // da se vidi, inače se ne zna šta je filtrirano.
   document.querySelector(".training-builder-chips .foods-chip.is-active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -28703,6 +28755,14 @@ async function handleDocumentClick(event) {
     return;
   }
 
+  if (action === "toggle-settings-row") {
+    const row = String(actionTarget.dataset.row || "");
+    state.settingsOpenRow = state.settingsOpenRow === row ? "" : row;
+    hapticTap();
+    render();
+    return;
+  }
+
   if (action === "next-support-preview") {
     const total = getSupportMessageCount();
     if (!total) return;
@@ -31301,3 +31361,13 @@ document.addEventListener("change", (event) => {
   persist();
   render();
 });
+
+// „Nova namirnica“ na Hrani: dok se lista, dugme se skupi u krug sa „+“ da
+// ne prekriva kalorije i „…“ u redovima ispod sebe.
+window.addEventListener(
+  "scroll",
+  () => {
+    document.body.classList.toggle("fab-compact", window.scrollY > 80);
+  },
+  { passive: true }
+);

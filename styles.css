@@ -26246,3 +26246,107 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
   font-size: 0.8125rem;
 }
 :root[data-theme] .app-main .insights-period .chip.is-active { background: #fff; color: #0f3a44; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+
+/* ==========================================================================
+   3.6 — Profil kao iOS Podešavanja: kratak red, detalji tek kad se otvori.
+   ========================================================================== */
+:root[data-theme] .settings-account-section .settings-list { margin-top: 10px; border-top: 0; }
+.sfold { box-shadow: 0 0.5px 0 var(--ios-hairline, var(--line)); }
+.sfold:last-child { box-shadow: none; }
+.sfold-head {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto 16px;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.sfold-head:active { opacity: 0.6; }
+.sfold-head .settings-row-icon { width: 30px; height: 30px; border-radius: 8px; box-shadow: none; }
+.sfold-head .settings-row-icon svg { width: 17px; height: 17px; }
+.sfold-title { min-width: 0; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.sfold-title .settings-row-badge { margin-left: 8px; }
+.sfold-status { font-size: 0.875rem; color: var(--muted); white-space: nowrap; }
+.sfold-chevron { display: grid; place-items: center; color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.sfold-chevron svg { width: 14px; height: 14px; }
+.sfold-body { display: grid; gap: 10px; padding: 0 0 16px 42px; }
+.sfold-text { margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--muted); }
+.sfold-body .privacy-list { margin: 0; padding-left: 18px; font-size: 0.875rem; line-height: 1.45; color: var(--muted); }
+.sfold-body .privacy-list li + li { margin-top: 6px; }
+.sfold-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.sfold-actions > :is(.ghost-button, .danger-button) { min-height: 40px; }
+.sfold-chevron { grid-column: 4; }
+
+/* ==========================================================================
+   3.7 — Danas: Zdravlje kao jedan red, pločice u jednom redu koji se lista;
+   Hrana: dugme „Nova namirnica“ se skuplja u „+“ dok se lista.
+   ========================================================================== */
+.health-connect-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.health-connect-row .section-disclosure-copy { flex: 1 1 auto; min-width: 0; }
+.health-connect-row .section-disclosure-copy h2 { margin: 0; }
+.health-connect-row .section-disclosure-copy p { margin: 2px 0 0; }
+:root[data-theme] .app-main .health-connect-button { flex: none; min-height: 36px; padding: 6px 16px; border-radius: 999px; font-weight: 700; }
+.plan-health-connect .health-status:not([hidden]) { margin: 8px 0 0; }
+
+@media (max-width: 899px) {
+  :root[data-theme] .app-main .today-tiles {
+    display: flex;
+    gap: 10px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    /* do ivica ekrana, da se vidi da ima još pločica */
+    margin-inline: -16px;
+    padding: 4px 16px 14px;
+    scroll-padding-inline: 16px;
+  }
+  :root[data-theme] .app-main .today-tiles::-webkit-scrollbar { display: none; }
+  :root[data-theme] .app-main .today-tiles > .today-tile {
+    flex: 0 0 43%;
+    min-width: 150px;
+    max-width: 190px;
+    scroll-snap-align: start;
+  }
+  :root[data-theme] .app-main .today-tiles > .today-tile.is-editing {
+    flex-basis: calc(100% - 4px);
+    max-width: none;
+  }
+
+  .foods-add-fab-label {
+    display: inline-block;
+    max-width: 160px;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: max-width 0.22s ease, opacity 0.16s ease, margin 0.22s ease;
+  }
+  :root[data-theme] .foods-add-fab { transition: padding 0.22s ease, bottom 0.2s ease-out; }
+  :root[data-theme] body.fab-compact .foods-add-fab { padding: 0 15px; }
+  body.fab-compact .foods-add-fab-label { max-width: 0; opacity: 0; margin-left: -8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .foods-add-fab-label, :root[data-theme] .foods-add-fab { transition: none; }
+}
+/* Zalepljena pretraga na Hrani: neprovidna podloga, da se redovi ne vide kroz polje. */
+@media (max-width: 899px) {
+  :root[data-theme] .app-main .foods-section > .foods-search,
+  :root[data-theme] .app-main .recipes-library-section .foods-search {
+    background: linear-gradient(var(--ios-fill), var(--ios-fill)), var(--surface);
+    box-shadow: 0 0 0 6px var(--surface);
+  }
+}
+@media (max-width: 899px) {
+  /* Opis ispod vrednosti prelazi u drugi red umesto da se seče na „…“. */
+  :root[data-theme] .app-main .today-tiles > .today-tile { flex-basis: 45%; }
+  :root[data-theme] .app-main .today-tiles .today-tile-meta { align-items: flex-start; }
+  :root[data-theme] .app-main .today-tiles .today-tile-sub { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; }
+}
