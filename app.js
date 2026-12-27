@@ -3996,7 +3996,12 @@ function persistLocal(rollback) {
       rollback();
     }
     console.error("Persist failed", error);
-    window.alert("Ponestaje prostora za čuvanje podataka na ovom uređaju. Napravi rezervnu kopiju (Ciljevi → Nalog → Izvezi kopiju) za svaki slučaj.");
+    showFeedbackToast({
+      title: "Ponestaje prostora na uređaju",
+      detail: "Poslednja izmena nije sačuvana. Napravi rezervnu kopiju: Više → Profil → Rezervna kopija.",
+      tone: "error",
+      duration: 9000,
+    });
     return false;
   }
 }
@@ -11603,6 +11608,75 @@ function confirmAction({ title, message = "", confirmLabel = "Potvrdi", cancelLa
     document.body.appendChild(shell);
     // Fokus na „Otkaži“: Enter odmah posle otvaranja ne sme da obriše.
     shell.querySelector(".confirm-sheet-no").focus({ focusVisible: false });
+  });
+}
+
+// Unos kratkog teksta unutar aplikacije umesto window.prompt (naziv recepta,
+// omiljenog treninga, prečice). Vraća upisan tekst, ili null kad se odustane.
+function promptText({ title, message = "", value = "", placeholder = "", confirmLabel = "Sačuvaj", cancelLabel = "Otkaži", allowEmpty = false }) {
+  return new Promise((resolve) => {
+    document.querySelector(".confirm-sheet-shell")?.remove();
+    const previousFocus = document.activeElement;
+    const shell = document.createElement("div");
+    shell.className = "app-dialog-shell confirm-sheet-shell prompt-sheet-shell";
+    shell.innerHTML = `
+      <button class="app-dialog-backdrop" type="button" data-prompt="no" aria-label="${escapeHtml(cancelLabel)}"></button>
+      <form class="app-dialog confirm-sheet prompt-sheet" role="dialog" aria-modal="true" aria-labelledby="prompt-sheet-title" novalidate>
+        <h3 id="prompt-sheet-title">${escapeHtml(title)}</h3>
+        ${message ? `<p id="prompt-sheet-message">${escapeHtml(message)}</p>` : ""}
+        <input class="prompt-sheet-input" type="text" maxlength="80" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" aria-labelledby="prompt-sheet-title" ${message ? 'aria-describedby="prompt-sheet-message"' : ""} value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" />
+        <div class="app-dialog-actions">
+          <button class="ghost-button" type="button" data-prompt="no">${escapeHtml(cancelLabel)}</button>
+          <button class="solid-button prompt-sheet-yes" type="submit">${escapeHtml(confirmLabel)}</button>
+        </div>
+      </form>`;
+    const input = shell.querySelector(".prompt-sheet-input");
+    const submit = shell.querySelector(".prompt-sheet-yes");
+    const sync = () => {
+      submit.disabled = !allowEmpty && !input.value.trim();
+    };
+    const finish = (result) => {
+      document.removeEventListener("keydown", onKey, true);
+      shell.remove();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+      resolve(result);
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(null);
+        return;
+      }
+      if (event.key === "Tab") {
+        const items = [input, ...shell.querySelectorAll(".app-dialog-actions button:not(:disabled)")];
+        const index = items.indexOf(document.activeElement);
+        event.preventDefault();
+        items[(index + (event.shiftKey ? -1 : 1) + items.length) % items.length].focus();
+      }
+    };
+    input.addEventListener("input", sync);
+    shell.addEventListener("submit", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const text = input.value.trim();
+      if (text || allowEmpty) {
+        finish(text);
+      }
+    });
+    shell.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (event.target.closest("[data-prompt='no']")) {
+        finish(null);
+      }
+    });
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(shell);
+    sync();
+    input.focus();
+    input.select();
   });
 }
 
@@ -25012,7 +25086,7 @@ async function handleDocumentClick(event) {
   }
 
   if (action === "remove-avatar") {
-    if (window.confirm("Ukloni profilnu sliku?")) saveProfileAvatar("");
+    if (await confirmAction({ title: "Ukloni profilnu sliku?", confirmLabel: "Ukloni" })) saveProfileAvatar("");
     return;
   }
 
@@ -25030,7 +25104,7 @@ async function handleDocumentClick(event) {
   if (action === "groups-leave") {
     const code = actionTarget.dataset.code;
     const group = getGroupsState().joined.find((item) => item.code === code);
-    if (group && window.confirm(`Izađi iz grupe „${group.name}“? Tvoj red na listi se briše.`)) leaveGroup(code);
+    if (group && (await confirmAction({ title: `Izađi iz grupe „${group.name}“?`, message: "Tvoj red na listi se briše.", confirmLabel: "Izađi" }))) leaveGroup(code);
     return;
   }
   if (action === "groups-share") {
@@ -27080,7 +27154,7 @@ async function handleDocumentClick(event) {
     }
 
     const suggestedName = mealLabel;
-    const favoriteName = window.prompt("Naziv recepta:", suggestedName);
+    const favoriteName = await promptText({ title: "Naziv recepta", value: suggestedName });
     if (!favoriteName || !favoriteName.trim()) {
       return;
     }
@@ -27856,10 +27930,11 @@ async function handleDocumentClick(event) {
     let name = getShortcutName(key);
     if (!name) {
       const label = key === "run" ? "trčanje" : "dnevnu aktivnost";
-      const entered = window.prompt(
-        `Kako se TAČNO zove tvoja prečica za ${label}? (isto kao u Shortcuts app-u)`,
-        ""
-      );
+      const entered = await promptText({
+        title: `Ime prečice za ${label}`,
+        message: "Upiši ga tačno kao u aplikaciji Prečice (Shortcuts).",
+        confirmLabel: "Pokreni",
+      });
       name = String(entered || "").trim();
       if (!name) {
         return;
@@ -27873,7 +27948,12 @@ async function handleDocumentClick(event) {
 
   if (action === "rename-run-shortcut" || action === "rename-activity-shortcut") {
     const key = action === "rename-run-shortcut" ? "run" : "activity";
-    const entered = window.prompt("Ime prečice u Shortcuts app-u:", getShortcutName(key));
+    const entered = await promptText({
+      title: "Ime prečice",
+      message: "Tačno kao u aplikaciji Prečice (Shortcuts). Prazno polje briše ime.",
+      value: getShortcutName(key),
+      allowEmpty: true,
+    });
     if (entered === null) {
       return;
     }
@@ -27891,7 +27971,7 @@ async function handleDocumentClick(event) {
     }
 
     const suggestedName = template.name || "Trening";
-    const favoriteName = window.prompt("Naziv omiljenog treninga:", suggestedName);
+    const favoriteName = await promptText({ title: "Naziv omiljenog treninga", value: suggestedName });
     if (!favoriteName || !favoriteName.trim()) {
       return;
     }
@@ -29227,7 +29307,7 @@ async function handleDocumentClick(event) {
     state.navMenuOpen = false;
     signOut(firebaseAuth).catch((error) => {
       console.error("Sign out failed", error);
-      window.alert("Odjava nije uspela. Pokusaj ponovo.");
+      showFeedbackToast({ title: "Odjava nije uspela", detail: "Pokušaj ponovo.", tone: "error", duration: 3600 });
     });
   }
 }
@@ -30007,7 +30087,7 @@ async function handleSubmit(event) {
     const note = String(formData.get("note") || "").trim();
 
     if (!date || !(distanceKm > 0) || !(durationSec > 0)) {
-      window.alert("Unesi bar datum, distancu (km) i vreme trčanja.");
+      showFeedbackToast({ title: "Nedostaju podaci", detail: "Unesi bar datum, distancu (km) i vreme trčanja.", tone: "error", duration: 3600 });
       return;
     }
 
@@ -30136,7 +30216,7 @@ async function handleSubmit(event) {
     });
 
     if (!(toNumber(measurement.weightKg) > 0)) {
-      window.alert("Unesi težinu. Ona je srž merenja, ostalo je opciono.");
+      showFeedbackToast({ title: "Unesi težinu", detail: "Ona je srž merenja, ostalo je opciono.", tone: "error", duration: 3600 });
       return;
     }
 
@@ -30163,7 +30243,7 @@ async function handleSubmit(event) {
         });
       } catch (error) {
         console.error("Photo optimize failed", error);
-        window.alert(`Sliku „${PHOTO_TAG_LABELS[slot.tag]}“ nisam uspeo da obradim, merenje se čuva bez nje.`);
+        showFeedbackToast({ title: "Slika nije obrađena", detail: `„${PHOTO_TAG_LABELS[slot.tag]}“: merenje se čuva bez nje.`, tone: "warning", duration: 4200 });
       }
     }
 
@@ -30267,7 +30347,7 @@ async function handleSubmit(event) {
       }
     });
     if (!Object.keys(values).length) {
-      window.alert("Popuni bar jednu vrednost sa analize.");
+      showFeedbackToast({ title: "Nema vrednosti", detail: "Popuni bar jednu vrednost sa analize.", tone: "error", duration: 3600 });
       return;
     }
     const editingBodyComp = getEditingRecord(store.bodyComposition, state.editingBodyCompId);

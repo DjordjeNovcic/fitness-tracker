@@ -73,9 +73,9 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
 ### Važno za utisak prave iOS aplikacije
 
 5. Veličina teksta ne prati iOS podešavanje (pristupačnost).
-6. Na 13 mesta se koriste sistemski prozori pregledača (`prompt`, `confirm`,
+6. Na 12 mesta su se koristili sistemski prozori pregledača (`prompt`, `confirm`,
    `alert`) umesto prozora aplikacije: naziv recepta, naziv omiljenog treninga,
-   izlazak iz grupe, uklanjanje slike, poruke o grešci u formama.
+   izlazak iz grupe, uklanjanje slike, poruke o grešci u formama. **Ispravljeno** (odeljak 8).
 7. Čekiranje vežbi ne zna za nedelju: čekirano u „Ova“ vidi se i u „Sledeća“.
 8. VoiceOver: oznake postoje (194 `aria-label`), ali se ceo ekran iscrtava iznova
    posle svakog dodira, pa čitač može da izgubi mesto. Nije provereno na telefonu.
@@ -97,7 +97,7 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
 | 1 | Dnevnik treninga | Gubitak podataka | Da. **Urađeno.** |
 | 2 | Nedelja i protekli dani | Dan u nedelji bez pristupa prošlosti | Da. **Urađeno.** |
 | 3 | Zaštita od pada + test pre TestFlight-a | Pouzdanost, mali zahvat | Da. **Urađeno.** |
-| 4 | Sistemski prozori → prozori aplikacije | Izgled, 13 mesta | Da |
+| 4 | Sistemski prozori → prozori aplikacije | Izgled, 12 mesta | Da. **Urađeno.** |
 | 5 | Veličina teksta iz iOS-a | Pristupačnost | Raspored da; samo preuzimanje veličine iz iOS-a ne |
 | 6 | Dnevnik hrane po datumu | Odgovor na „šta sam jeo u utorak“ | Da |
 | 7 | Trening na satu | Najveća nova funkcija | Ne: build da, ponašanje samo na satu |
@@ -149,3 +149,17 @@ i nastavak rada. Korak u iOS isporuci se potvrđuje prvim sledećim buildom.
 
 Provera: u pregledaču na dan koji je nedelja („Sub“ pod „Ova“ otvara juče, pod
 „Sledeća“ subotu naredne nedelje). Test za jučerašnje korake sada važi i nedeljom.
+
+## 8. Korak 4: prozori aplikacije umesto sistemskih (urađeno)
+
+- Naziv recepta, naziv omiljenog treninga i ime prečice unose se u prozoru
+  aplikacije (polje je već popunjeno predlogom, „Sačuvaj“ je isključeno dok je prazno).
+- Uklanjanje profilne slike i izlazak iz grupe pitaju prozorom aplikacije, sa
+  glagolom na dugmetu („Ukloni“, „Izađi“).
+- Poruke o grešci u formama (trčanje, merenje, krvna slika, odjava, pun uređaj)
+  stižu kao kratko obaveštenje umesto sistemskog prozora koji blokira ekran.
+- U kodu više nema nijednog `window.prompt`, `confirm` ni `alert`.
+
+Provera: u pregledaču, obe teme; test otvara prozor za naziv recepta, odustaje,
+proba prazan naziv, čuva i proverava da se sistemski prozor nije pojavio.
+Nije provereno na telefonu: položaj prozora dok je tastatura otvorena.

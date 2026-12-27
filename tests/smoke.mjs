@@ -346,6 +346,55 @@ async function checkActions() {
   await page.click('.group-seg-nav [data-tab="running"]');
   await page.waitForTimeout(500);
   if (!(await page.$('.group-seg-nav .is-active[data-tab="running"]'))) fail("Gornji tabovi", "dodir na „Trčanje“ ne menja tab");
+  // Naziv recepta se unosi u prozoru aplikacije, ne u sistemskom prompt-u.
+  let nativeDialogs = 0;
+  const countDialog = (dialog) => {
+    nativeDialogs += 1;
+    dialog.dismiss().catch(() => {});
+  };
+  page.on("dialog", countDialog);
+  await page.evaluate(() => (location.hash = "plan"));
+  await page.waitForTimeout(600);
+  const promptFlow = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const recipes = () => {
+      for (const key of Object.keys(localStorage)) {
+        try {
+          const value = JSON.parse(localStorage.getItem(key));
+          if (value && Array.isArray(value.favoriteMeals) && value.meta) return value.favoriteMeals.map((meal) => meal.name);
+        } catch {}
+      }
+      return [];
+    };
+    const open = async () => {
+      if (!document.querySelector('[data-action="save-meal-as-favorite"]')) {
+        document.querySelector(".meal-more-toggle")?.click();
+        await wait(400);
+      }
+      document.querySelector('[data-action="save-meal-as-favorite"]')?.click();
+      await wait(400);
+      return document.querySelector(".prompt-sheet-input");
+    };
+    if (!(await open())) return { opened: false };
+    const before = recipes().length;
+    document.querySelector('.prompt-sheet [data-prompt="no"]').click();
+    await wait(500);
+    const afterCancel = recipes().length;
+    const input = await open();
+    input.value = " ";
+    input.dispatchEvent(new Event("input"));
+    const emptyBlocked = document.querySelector(".prompt-sheet-yes").disabled;
+    input.value = "Smoke recept";
+    input.dispatchEvent(new Event("input"));
+    document.querySelector(".prompt-sheet-yes").click();
+    await wait(1200);
+    return { opened: true, cancelKept: before === afterCancel, emptyBlocked, saved: recipes().includes("Smoke recept"), closed: !document.querySelector(".prompt-sheet") };
+  });
+  if (!promptFlow.opened) fail("Naziv recepta", "prozor za naziv se ne otvara");
+  else if (!promptFlow.cancelKept || !promptFlow.emptyBlocked || !promptFlow.saved || !promptFlow.closed) fail("Naziv recepta", JSON.stringify(promptFlow));
+  if (nativeDialogs) fail("Naziv recepta", "otvoren je sistemski prozor pregledača");
+  page.off("dialog", countDialog);
+
   // Zaštita od pada: greška u iscrtavanju pokazuje poruku sa oporavkom umesto
   // praznog ekrana, a posle zatvaranja aplikacija radi dalje.
   await page.evaluate(() => {
