@@ -26592,3 +26592,5 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
 .history-day-meal li > span:first-child { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .history-day-meal li > span:last-child { flex: none; font-size: 0.8125rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .history-day-note { margin: 4px 0 0; }
+/* Naslov pločice (npr. „Dan odmora“) se prelama umesto „…“. */
+:root[data-theme] .today-hub-title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
