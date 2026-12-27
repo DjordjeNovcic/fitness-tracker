@@ -66,9 +66,9 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
    pokazuje narednu nedelju (zbog planiranja), pa subota i ostali protekli dani
    nisu dostupni: ne možeš naknadno da čekiraš obrok ni da pogledaš jučerašnje korake.
    Ovo je ranija namerna odluka sa nenamernom posledicom; menja se samo uz tvoju saglasnost.
-3. **Nema zaštite od pada.** Ako iscrtavanje ekrana baci grešku, ekran ostaje
-   prazan ili zaleđen, bez poruke i bez dugmeta za oporavak.
-4. **TestFlight build ne pokreće testove.** Web isporuka staje kad test padne, iOS ne.
+3. **Nije bilo zaštite od pada.** Ako bi iscrtavanje ekrana bacilo grešku, ekran je
+   ostajao prazan ili zaleđen, bez poruke i bez dugmeta za oporavak. **Ispravljeno** (odeljak 6).
+4. **TestFlight build nije gledao testove.** Web isporuka staje kad test padne, iOS nije. **Ispravljeno** (odeljak 6).
 
 ### Važno za utisak prave iOS aplikacije
 
@@ -96,7 +96,7 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
 | --- | --- | --- | --- |
 | 1 | Dnevnik treninga | Gubitak podataka | Da. **Urađeno.** |
 | 2 | Nedelja i protekli dani | Dan u nedelji bez pristupa prošlosti | Da, posle tvoje odluke |
-| 3 | Zaštita od pada + test pre TestFlight-a | Pouzdanost, mali zahvat | Da |
+| 3 | Zaštita od pada + test pre TestFlight-a | Pouzdanost, mali zahvat | Da. **Urađeno.** |
 | 4 | Sistemski prozori → prozori aplikacije | Izgled, 13 mesta | Da |
 | 5 | Veličina teksta iz iOS-a | Pristupačnost | Raspored da; samo preuzimanje veličine iz iOS-a ne |
 | 6 | Dnevnik hrane po datumu | Odgovor na „šta sam jeo u utorak“ | Da |
@@ -125,3 +125,16 @@ Funte i prepoznavanje hrane sa slike nisu u planu dok ih ne zatražiš.
 
 Provera: u pregledaču, u obe teme. Test sada čekira trening, proverava zapis,
 pa simulira početak nove nedelje i proverava da je zapis ostao a čekiranja nestala.
+
+## 6. Korak 3: zaštita od pada i test pre TestFlight-a (urađeno)
+
+- Greška u iscrtavanju više ne ostavlja prazan ekran: prikazuje se poruka
+  „Ekran nije mogao da se prikaže“ sa dugmetom „Učitaj ponovo“ (vraća na Danas).
+  Podaci su u tom trenutku već sačuvani, jer se čuvanje radi pre iscrtavanja.
+- Neuhvaćena greška u radnji (dodir, forma) daje kratko obaveštenje „Radnja nije
+  uspela“, najviše jednom u 8 sekundi.
+- iOS build pre slanja na TestFlight čeka ishod testa za isti commit i staje ako
+  je test pao.
+
+Provera: test namerno izaziva grešku u iscrtavanju i proverava poruku, zatvaranje
+i nastavak rada. Korak u iOS isporuci se potvrđuje prvim sledećim buildom.

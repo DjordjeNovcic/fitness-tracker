@@ -19,6 +19,10 @@ on:
         required: true
         default: "1.0"
 
+permissions:
+  contents: read
+  actions: read
+
 concurrency:
   group: ios-testflight
   cancel-in-progress: false
@@ -164,6 +168,26 @@ jobs:
           fi
           codesign --force --sign - --entitlements "$RUNNER_TEMP/App.entitlements" "$APP"
           codesign -d --entitlements - "$APP"
+
+      # Web isporuka za isti commit pokreće test u pravom pregledaču
+      # (tests/smoke.mjs). Build se ne šalje na TestFlight ako je taj test pao.
+      - name: Test za ovaj commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 40); do
+            line=$(gh api "repos/${{ github.repository }}/actions/workflows/deploy-pages.yml/runs?head_sha=${{ github.sha }}&per_page=1" --jq '.workflow_runs[0] | "\(.status) \(.conclusion)"' || true)
+            case "$line" in
+              "completed success") echo "Test je prošao."; exit 0 ;;
+              "completed cancelled"|"completed skipped") echo "Web isporuka za ovaj commit je preskočena ($line); nastavljam bez provere."; exit 0 ;;
+              completed*) echo "Test za ovaj commit nije prošao ($line). Build se ne šalje."; exit 1 ;;
+              ""|"null null") echo "Nema web isporuke za ovaj commit; nastavljam bez provere."; exit 0 ;;
+            esac
+            echo "Test još traje ($line), čekam…"
+            sleep 30
+          done
+          echo "Test se nije završio za 20 minuta. Build se ne šalje."
+          exit 1
 
       - name: Upload na TestFlight
         run: |

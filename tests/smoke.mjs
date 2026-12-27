@@ -346,6 +346,31 @@ async function checkActions() {
   await page.click('.group-seg-nav [data-tab="running"]');
   await page.waitForTimeout(500);
   if (!(await page.$('.group-seg-nav .is-active[data-tab="running"]'))) fail("Gornji tabovi", "dodir na „Trčanje“ ne menja tab");
+  // Zaštita od pada: greška u iscrtavanju pokazuje poruku sa oporavkom umesto
+  // praznog ekrana, a posle zatvaranja aplikacija radi dalje.
+  await page.evaluate(() => {
+    window.__ftCrashTest = true;
+    location.hash = "progress";
+  });
+  await page.waitForTimeout(600);
+  const crash = await page.evaluate(() => ({
+    shown: Boolean(document.querySelector("#crash-recovery [data-crash='reload']")),
+    contentKept: (document.querySelector(".app-main")?.textContent || "").length > 50,
+  }));
+  if (!crash.shown) fail("Zaštita od pada", "greška u iscrtavanju ne pokazuje poruku za oporavak");
+  if (!crash.contentKept) fail("Zaštita od pada", "ekran je ostao prazan");
+  await page.evaluate(() => {
+    window.__ftCrashTest = false;
+    document.querySelector("#crash-recovery [data-crash='close']")?.click();
+    location.hash = "training";
+  });
+  await page.waitForTimeout(600);
+  if (await page.$("#crash-recovery")) fail("Zaštita od pada", "poruka se ne zatvara");
+  if (!(await page.$('.group-seg-nav .is-active[data-tab="training"]'))) fail("Zaštita od pada", "posle zatvaranja aplikacija ne radi dalje");
+  await page.evaluate(() => window.dispatchEvent(new ErrorEvent("error", { error: new Error("proba"), message: "proba" })));
+  await page.waitForTimeout(300);
+  if (!/Radnja nije uspela/.test(await page.evaluate(() => document.querySelector(".feedback-toast")?.textContent || ""))) fail("Zaštita od pada", "neuhvaćena greška u radnji ne daje obaveštenje");
+
   // Dnevnik treninga: čekiran trening ostaje zapisan po datumu i preživi
   // ponedeljak, kad se čekiranja brišu.
   await page.evaluate(() => (location.hash = "training"));

@@ -26543,3 +26543,11 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
 .wkh-row-copy strong { font-size: 0.9375rem; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
 .wkh-row-copy span { font-size: 0.8125rem; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .wkh-more { justify-self: start; min-height: 36px; }
+
+/* Oporavak posle greške u iscrtavanju. */
+.crash-recovery { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, 0.45); }
+.crash-recovery-card { display: grid; gap: 12px; width: min(100%, 360px); padding: 22px; border-radius: 22px; background: var(--surface, #fff); color: var(--ink, #101114); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3); }
+.crash-recovery-card h2 { margin: 0; font-size: 1.1875rem; font-weight: 700; letter-spacing: -0.01em; }
+.crash-recovery-card p { margin: 0; font-size: 0.9375rem; line-height: 1.45; color: var(--muted, #5c5f66); }
+.crash-recovery-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.crash-recovery-actions > button { flex: 1 1 auto; min-height: 44px; }

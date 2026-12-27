@@ -24166,9 +24166,76 @@ function render() {
       window.setTimeout(() => persist(), 0);
     }
   }
-  renderApp();
+  // Greška u iscrtavanju je ranije ostavljala prazan ili zaleđen ekran bez
+  // ijedne poruke. Podaci su već sačuvani (persist piše pre iscrtavanja), pa
+  // je dovoljno reći šta se desilo i ponuditi ponovno učitavanje.
+  try {
+    if (window.__ftCrashTest) {
+      throw new Error("crash test");
+    }
+    renderApp();
+  } catch (error) {
+    console.error("Render failed", error);
+    showCrashRecovery();
+    return;
+  }
   syncThemeColor();
 }
+
+let crashRecoveryShown = false;
+function showCrashRecovery() {
+  if (crashRecoveryShown || document.getElementById("crash-recovery")) {
+    return;
+  }
+  crashRecoveryShown = true;
+  const panel = document.createElement("div");
+  panel.id = "crash-recovery";
+  panel.className = "crash-recovery";
+  panel.setAttribute("role", "alertdialog");
+  panel.setAttribute("aria-labelledby", "crash-recovery-title");
+  panel.innerHTML = `
+    <div class="crash-recovery-card">
+      <h2 id="crash-recovery-title">Ekran nije mogao da se prikaže</h2>
+      <p>Tvoji podaci su sačuvani. Učitaj aplikaciju ponovo; ako se ponovi na istom mestu, javi šta si poslednje dodirnuo.</p>
+      <div class="crash-recovery-actions">
+        <button type="button" class="solid-button" data-crash="reload">Učitaj ponovo</button>
+        <button type="button" class="ghost-button" data-crash="close">Zatvori</button>
+      </div>
+    </div>`;
+  panel.addEventListener("click", (event) => {
+    const kind = event.target instanceof Element ? event.target.closest("[data-crash]")?.getAttribute("data-crash") : "";
+    if (kind === "reload") {
+      // Na Danas, da se ne vrati pravo na ekran koji je pao.
+      window.location.hash = "plan";
+      window.location.reload();
+    } else if (kind === "close") {
+      panel.remove();
+      crashRecoveryShown = false;
+    }
+  });
+  document.body.appendChild(panel);
+  panel.querySelector("button")?.focus();
+}
+
+// Greška u radnji (dodir, forma) koja nije uhvaćena: ekran ostaje kakav je
+// bio, pa korisnik inače ne zna da se ništa nije desilo.
+let lastActionErrorAt = 0;
+window.addEventListener("error", (event) => {
+  const message = String(event?.message || "");
+  if (!event?.error || /ResizeObserver|Script error/i.test(message)) {
+    return;
+  }
+  const now = Date.now();
+  if (now - lastActionErrorAt < 8000 || crashRecoveryShown) {
+    return;
+  }
+  lastActionErrorAt = now;
+  try {
+    showFeedbackToast({ title: "Radnja nije uspela", detail: "Probaj ponovo. Podaci koje si već uneo su sačuvani.", tone: "error", duration: 3600 });
+  } catch (toastError) {
+    console.error(toastError);
+  }
+});
 
 // Promena dana / nedelje sa smerom: sadržaj klizne levo (sledeći) ili desno
 // (prethodni), a naslov, traka dana i navigacija stoje (View Transitions;
