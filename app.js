@@ -8499,21 +8499,20 @@ function getWeekTrackDisplayOrder() {
   return [planning, 1 - planning];
 }
 
-// Plan se pravi unapred: u nedelju je tekuća nedelja praktično gotova, pa
-// „Ova nedelja“ znači onu koja počinje sutra, a „Sledeća“ onu posle nje.
-// Današnji dan (nedelja) i dalje čita getCurrentWeekTrack(): dnevnik, „Danas“
-// i čekiranje se ne pomeraju, menjaju se samo oznake i redosled.
+// „Ova nedelja“ je uvek kalendarska nedelja u kojoj smo, i u nedelju. Ranije
+// je u nedelju „Ova“ značila nedelju od sutra, pa protekli dani (pon–sub) tog
+// dana nisu mogli da se otvore: ni da se naknadno čekira obrok, ni da se vide
+// jučerašnji koraci. Naredna nedelja se planira preko „Sledeća“.
 function getPlanningWeekTrack() {
-  const current = getCurrentWeekTrack();
-  return new Date().getDay() === 0 ? 1 - current : current;
+  return getCurrentWeekTrack();
 }
 
-// Datum dana iz šablona, gledano unapred: šablon „Ova nedelja“ pada na
-// tekuću nedelju (u nedelju: na onu od sutra), „Sledeća“ sedam dana kasnije.
+// Datum dana iz šablona: „Ova nedelja“ pada na tekuću kalendarsku nedelju,
+// „Sledeća“ sedam dana kasnije.
 function getPlanDayDate(weekday, weekTrack) {
   const now = new Date();
   const mondayOffset = (now.getDay() + 6) % 7;
-  const planningMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset + (now.getDay() === 0 ? 7 : 0));
+  const planningMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset);
   const weekShift = normalizeWeekTrack(weekTrack) === getPlanningWeekTrack() ? 0 : 7;
   const index = Math.max(0, WEEKDAYS.indexOf(weekday));
   return new Date(planningMonday.getFullYear(), planningMonday.getMonth(), planningMonday.getDate() + weekShift + index);
@@ -11067,11 +11066,7 @@ function renderDayBar({ headingLevel = 1, dayHint = null } = {}) {
           <${tag} class="hero-title">${isToday && headingLevel === 1 ? "Danas" : weekdayLabel(state.selectedWeekday)}</${tag}>
           ${
             isToday
-              ? `<span class="hero-date">${headingLevel === 1 ? weekdayLabel(getTodayWeekday()).toLowerCase() : "danas"}, ${formatDateValueLabel(getTodayDateValue()).replace(/ \d{4}\.$/, "").replace(/(\d+\.) /, "$1\u00a0")}${
-                  // U nedelju je dana\u0161nji dan isti \u0161ablon kao nedelja \u201eSlede\u0107e\u201c
-                  // (dve nedelje se ponavljaju), pa pi\u0161e i taj datum.
-                  new Date().getDay() === 0 ? ` \u00b7 i ${formatShortDate(getPlanDayDate(state.selectedWeekday, state.selectedWeekTrack))}` : ""
-                }</span>`
+              ? `<span class="hero-date">${headingLevel === 1 ? weekdayLabel(getTodayWeekday()).toLowerCase() : "danas"}, ${formatDateValueLabel(getTodayDateValue()).replace(/ \d{4}\.$/, "").replace(/(\d+\.) /, "$1\u00a0")}</span>`
               : `<span class="hero-date">${headingLevel === 1 ? "" : `${weekdayLabel(state.selectedWeekday)}, `}${formatShortDate(getPlanDayDate(state.selectedWeekday, state.selectedWeekTrack))}</span>`
           }
         </div>
@@ -13400,11 +13395,6 @@ function isSelectedDayToday() {
 function isSelectedDayLoggable() {
   if (state.selectedWeekTrack !== getCurrentWeekTrack()) {
     return false;
-  }
-  // U nedelju su pon–sub istog šablona već prošli, a „Sledeća“ ih planira za
-  // narednu nedelju: tada su plan (računaljka pokazuje plan), ne dnevnik.
-  if (new Date().getDay() === 0) {
-    return state.selectedWeekday === getTodayWeekday();
   }
   return WEEKDAYS.indexOf(state.selectedWeekday) <= WEEKDAYS.indexOf(getTodayWeekday());
 }

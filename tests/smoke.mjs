@@ -531,9 +531,7 @@ async function checkNative() {
       const names = ["Nedelja", "Ponedeljak", "Utorak", "Sreda", "Cetvrtak", "Petak", "Subota"];
       const date = new Date();
       date.setDate(date.getDate() - 1);
-      // Nedeljom traka dana već pokazuje narednu nedelju (planiranje), pa se
-      // jučerašnja subota ne može otvoriti; ponedeljkom je juče prošla nedelja.
-      return [0, 1].includes(new Date().getDay()) ? "" : names[date.getDay()];
+      return new Date().getDay() === 1 ? "" : names[date.getDay()];
     });
     const dayChip = yesterday ? page.locator(`.chip[data-action="select-weekday"][data-weekday="${yesterday}"]`).first() : null;
     if (dayChip && (await dayChip.count())) {

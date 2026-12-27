@@ -65,7 +65,7 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
 2. **Nedeljom ne možeš da otvoriš proteklu nedelju.** Traka dana nedeljom već
    pokazuje narednu nedelju (zbog planiranja), pa subota i ostali protekli dani
    nisu dostupni: ne možeš naknadno da čekiraš obrok ni da pogledaš jučerašnje korake.
-   Ovo je ranija namerna odluka sa nenamernom posledicom; menja se samo uz tvoju saglasnost.
+   **Ispravljeno** (odeljak 7).
 3. **Nije bilo zaštite od pada.** Ako bi iscrtavanje ekrana bacilo grešku, ekran je
    ostajao prazan ili zaleđen, bez poruke i bez dugmeta za oporavak. **Ispravljeno** (odeljak 6).
 4. **TestFlight build nije gledao testove.** Web isporuka staje kad test padne, iOS nije. **Ispravljeno** (odeljak 6).
@@ -95,7 +95,7 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
 | # | Korak | Zašto ovim redom | Može li da se proveri ovde |
 | --- | --- | --- | --- |
 | 1 | Dnevnik treninga | Gubitak podataka | Da. **Urađeno.** |
-| 2 | Nedelja i protekli dani | Dan u nedelji bez pristupa prošlosti | Da, posle tvoje odluke |
+| 2 | Nedelja i protekli dani | Dan u nedelji bez pristupa prošlosti | Da. **Urađeno.** |
 | 3 | Zaštita od pada + test pre TestFlight-a | Pouzdanost, mali zahvat | Da. **Urađeno.** |
 | 4 | Sistemski prozori → prozori aplikacije | Izgled, 13 mesta | Da |
 | 5 | Veličina teksta iz iOS-a | Pristupačnost | Raspored da; samo preuzimanje veličine iz iOS-a ne |
@@ -138,3 +138,14 @@ pa simulira početak nove nedelje i proverava da je zapis ostao a čekiranja nes
 
 Provera: test namerno izaziva grešku u iscrtavanju i proverava poruku, zatvaranje
 i nastavak rada. Korak u iOS isporuci se potvrđuje prvim sledećim buildom.
+
+## 7. Korak 2: nedelja kao svaki drugi dan (urađeno)
+
+- „Ova“ je uvek kalendarska nedelja u kojoj smo, i nedeljom; „Sledeća“ je naredna.
+- Nedeljom se zato mogu otvoriti protekli dani (pon–sub): naknadno čekiranje
+  obroka i treninga, jučerašnji koraci, voda i kalorije.
+- Plan obroka i treninga nije menjan ni premeštan; promenilo se samo koja
+  nedelja se nedeljom zove „Ova“.
+
+Provera: u pregledaču na dan koji je nedelja („Sub“ pod „Ova“ otvara juče, pod
+„Sledeća“ subotu naredne nedelje). Test za jučerašnje korake sada važi i nedeljom.
