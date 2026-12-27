@@ -1,0 +1,127 @@
+# Fit Tracker: pregled stanja i plan (27. 12. 2026)
+
+Pregled je urađen čitanjem koda i pokretanjem aplikacije u pregledaču (Chromium,
+390 px i 1280 px, svetla i tamna tema, demo i prazan nalog). Ništa odavde nije
+provereno na pravom iPhone-u ni na satu; gde to menja zaključak, piše izričito.
+
+## 1. Šta je aplikacija danas
+
+| Deo | Stanje |
+| --- | --- |
+| Okvir | Web aplikacija (običan JavaScript, bez frameworka) u Capacitor 8 omotu za iOS. Nije SwiftUI. |
+| Kod | `app.js` 31.400 redova u jednom fajlu, `styles.css` 26.500 redova. Jedina spoljna zavisnost u radu je Firebase (prijava i Firestore). |
+| Podaci | Ceo lični nalog je jedan Firestore dokument (`users/{uid}/app/state`), slike su zasebni dokumenti. Lokalna kopija u telefonu, pa radi i bez mreže. |
+| iOS, svoj kod | 1.950 redova Swifta: HealthKit dodatak, widget, aplikacija i komplikacija za sat, Siri prečice, tajmer odmora na zaključanom ekranu, Face ID. |
+| Isporuka | GitHub Actions: web na GitHub Pages (uz test u pravom pregledaču), iOS na TestFlight. |
+
+Prelazak na SwiftUI značio bi pisanje aplikacije iznova. Ne preporučujem ga:
+sve što traži pravi iOS (Zdravlje, obaveštenja, widget, sat, Face ID) već je
+urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
+
+## 2. Šta postoji, šta je delimično, šta ne postoji
+
+**Urađeno i radi u pregledaču**
+
+- Danas: kalorije i preostalo, makroi, voda, koraci, kafa, san, težina, potrošnja treninga.
+- Ishrana: dvonedeljni plan obroka, baza namirnica, recepti, omiljeno, brzi unos,
+  grami i komadi, barkod (zajednički spisak korisnika + Open Food Facts),
+  kopiranje dana i jelovnika, lista za kupovinu, priprema hrane unapred.
+- Trening: plan po danima, biblioteka vežbi sa mišićnim grupama i mapom tela,
+  serije i kilaže, tajmer odmora, rekordi i procena 1RM, napredak po vežbi.
+- Trčanje: unos, uvoz iz Zdravlja, rekordi, istorija.
+- Napredak: težina, mere, sastav tela, krvna slika, slike, uvidi, nedeljni izveštaj.
+- Ciljevi: profil, proračun kalorija i makroa (uvek ručno izmenljiv), kalibracija iz stvarnih podataka.
+- Obaveštenja: obroci, voda, trening, podrška, rezime dana; svako se posebno pali i gasi.
+- Grupe sa pozivnim kodom (samo nadimak i bodovi).
+
+**Urađeno u kodu, ali provereno samo sa lažnim iOS slojem u testu**
+
+- Apple Zdravlje: čita korake, aktivne kalorije, vežbanje, stajanje, san, težinu,
+  treninge, puls u mirovanju, HRV i VO2 max; upisuje samo težinu. Ima zaštitu od
+  duplih trčanja i duplog brojanja kalorija (sat ili ručni unos, ne oba).
+- Zakazivanje obaveštenja (do 60 komada, staro se briše pre novog).
+- Widget, sat i komplikacija: prikaz dana i dva dugmeta (čaša vode, obrok pojeden).
+- Tajmer odmora na zaključanom ekranu, Siri prečice, Face ID.
+
+**Ne postoji**
+
+- Trening na satu (trenutna vežba, serije, puls, odmor sa vibracijom). Sat danas
+  pokazuje samo ishranu. Treninzi sa sata stižu posredno, iz Apple Workout aplikacije preko Zdravlja.
+- Upis treninga iz aplikacije u Apple Zdravlje.
+- Dnevnik pojedene hrane po datumu: za protekle dane čuva se samo zbir (kcal, makroi), ne i spisak namirnica.
+- Podrška za veličinu teksta iz iOS podešavanja (Dynamic Type).
+- Funte i imperijalne jedinice.
+- Prepoznavanje hrane sa slike. Tražilo bi slanje slika spoljnom AI servisu, za šta je potrebna tvoja izričita dozvola.
+- Nedeljni rezime kao obaveštenje; zajednički „tihi sati“ za sva obaveštenja (voda i podrška imaju svoj raspon).
+- Jedinični testovi za računanje kalorija i makroa. Postoji jedan test od kraja do kraja (570 redova).
+
+## 3. Nalazi po težini
+
+### Kritično
+
+1. **Urađeni treninzi se nisu čuvali.** Čekirane vežbe su se brisale svakog
+   ponedeljka i nigde nisu ostajale zapisane po datumu. Aplikacija nije mogla da
+   kaže koliko si puta trenirao prošle nedelje. **Ispravljeno u ovom koraku** (odeljak 5).
+2. **Nedeljom ne možeš da otvoriš proteklu nedelju.** Traka dana nedeljom već
+   pokazuje narednu nedelju (zbog planiranja), pa subota i ostali protekli dani
+   nisu dostupni: ne možeš naknadno da čekiraš obrok ni da pogledaš jučerašnje korake.
+   Ovo je ranija namerna odluka sa nenamernom posledicom; menja se samo uz tvoju saglasnost.
+3. **Nema zaštite od pada.** Ako iscrtavanje ekrana baci grešku, ekran ostaje
+   prazan ili zaleđen, bez poruke i bez dugmeta za oporavak.
+4. **TestFlight build ne pokreće testove.** Web isporuka staje kad test padne, iOS ne.
+
+### Važno za utisak prave iOS aplikacije
+
+5. Veličina teksta ne prati iOS podešavanje (pristupačnost).
+6. Na 13 mesta se koriste sistemski prozori pregledača (`prompt`, `confirm`,
+   `alert`) umesto prozora aplikacije: naziv recepta, naziv omiljenog treninga,
+   izlazak iz grupe, uklanjanje slike, poruke o grešci u formama.
+7. Čekiranje vežbi ne zna za nedelju: čekirano u „Ova“ vidi se i u „Sledeća“.
+8. VoiceOver: oznake postoje (194 `aria-label`), ali se ceo ekran iscrtava iznova
+   posle svakog dodira, pa čitač može da izgubi mesto. Nije provereno na telefonu.
+
+### Tehnički dug
+
+9. `styles.css` je nastajao slojevima: ista komponenta je definisana na mnogo mesta
+   (`.meal-card` u 188 pravila, `.seg-nav` u 65). Radi, ali svaka izmena izgleda
+   traži proveru šta je već pregaženo. 510 KB, 82 KB sabijeno.
+10. `app.js` je jedan fajl. Podela na module je moguća, ali bez vidljive koristi
+    za korisnika; vredi je raditi samo uz jedinične testove.
+11. Ceo nalog u jednom dokumentu ima granicu od 1 MiB. Slike su već izdvojene i
+    postoji poruka kad se granica pređe, ali istorija raste bez podele po godinama.
+
+## 4. Redosled rada
+
+| # | Korak | Zašto ovim redom | Može li da se proveri ovde |
+| --- | --- | --- | --- |
+| 1 | Dnevnik treninga | Gubitak podataka | Da. **Urađeno.** |
+| 2 | Nedelja i protekli dani | Dan u nedelji bez pristupa prošlosti | Da, posle tvoje odluke |
+| 3 | Zaštita od pada + test pre TestFlight-a | Pouzdanost, mali zahvat | Da |
+| 4 | Sistemski prozori → prozori aplikacije | Izgled, 13 mesta | Da |
+| 5 | Veličina teksta iz iOS-a | Pristupačnost | Raspored da; samo preuzimanje veličine iz iOS-a ne |
+| 6 | Dnevnik hrane po datumu | Odgovor na „šta sam jeo u utorak“ | Da |
+| 7 | Trening na satu | Najveća nova funkcija | Ne: build da, ponašanje samo na satu |
+| 8 | Upis treninga u Zdravlje | Krugovi aktivnosti bez sata | Ne: samo na telefonu |
+| 9 | Nedeljni rezime, tihi sati | Dopuna obaveštenja | Zakazivanje da, isporuka ne |
+| 10 | Čišćenje CSS-a, jedinični testovi | Dug | Da |
+
+Funte i prepoznavanje hrane sa slike nisu u planu dok ih ne zatražiš.
+
+## 5. Korak 1: dnevnik treninga (urađeno)
+
+- Svaki čekiran trening dobija zapis po datumu: naziv, koliko vežbi, potrošnja,
+  vreme prve i poslednje čekirane vežbe. Zapis se pravi pri svakom čuvanju i još
+  jednom pre nedeljnog brisanja čekiranja, pa preživljava ponedeljak.
+- Trening → Evidencija → **Istorija treninga**, i Napredak → **Treninzi**:
+  dani sa treningom po nedeljama (8 nedelja) i lista po datumu.
+- Dan sa treningom se računa jednom, bez obzira da li je čekiran u planu, upisan
+  kroz kilaže ili je stigao iz Zdravlja, pa nema duplog brojanja.
+- Kad čekiraš poslednju vežbu stiže kratka potvrda „Trening završen“.
+- Trajanje se prikazuje samo kad je izmereno (od prve do poslednje čekirane
+  vežbe, 5 minuta do 3 sata). Trening čekiran odjednom nema trajanje.
+- Ranije nedelje se ne mogu vratiti: za njih se vidi samo ono što je ostalo u
+  kilažama, trčanjima i Zdravlju. To piše i na samoj kartici.
+- Ništa postojeće nije obrisano ni promenjeno; dodato je jedno novo polje u nalogu.
+
+Provera: u pregledaču, u obe teme. Test sada čekira trening, proverava zapis,
+pa simulira početak nove nedelje i proverava da je zapis ostao a čekiranja nestala.

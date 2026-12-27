@@ -687,6 +687,8 @@ const state = {
   onboarding: null,
   lastAddedEntryId: "",
   trainingProgressOpen: false,
+  workoutHistoryOpen: false,
+  workoutHistoryAll: false,
   trainingProgressPrefill: "",
   // Unos po serijama ispod vežbe: { key, templateId, exerciseId, sets: [{ kg, reps, done }] }.
   setLogger: null,
@@ -2382,6 +2384,7 @@ function normalizeStoreSnapshot(rawStore = {}, fallback = cloneSeed()) {
     shoppingStaples:
       rawStore.shoppingStaples && typeof rawStore.shoppingStaples === "object" ? rawStore.shoppingStaples : {},
     mealPrep: rawStore.mealPrep && typeof rawStore.mealPrep === "object" && !Array.isArray(rawStore.mealPrep) ? rawStore.mealPrep : {},
+    workoutHistory: Array.isArray(rawStore.workoutHistory) ? rawStore.workoutHistory : [],
     mealNotes: rawStore.mealNotes && typeof rawStore.mealNotes === "object" && !Array.isArray(rawStore.mealNotes) ? rawStore.mealNotes : {},
     lockedPlanDays:
       rawStore.lockedPlanDays && typeof rawStore.lockedPlanDays === "object" && !Array.isArray(rawStore.lockedPlanDays) ? rawStore.lockedPlanDays : {},
@@ -2515,6 +2518,7 @@ function ensureStoreCollections(targetStore) {
     targetStore.shoppingStaples && typeof targetStore.shoppingStaples === "object" ? targetStore.shoppingStaples : {};
   targetStore.mealPrep =
     targetStore.mealPrep && typeof targetStore.mealPrep === "object" && !Array.isArray(targetStore.mealPrep) ? targetStore.mealPrep : {};
+  targetStore.workoutHistory = Array.isArray(targetStore.workoutHistory) ? targetStore.workoutHistory : [];
   targetStore.mealNotes =
     targetStore.mealNotes && typeof targetStore.mealNotes === "object" && !Array.isArray(targetStore.mealNotes) ? targetStore.mealNotes : {};
   targetStore.lockedPlanDays =
@@ -4036,6 +4040,7 @@ function persist(rollback) {
   localMutationCounter += 1;
   try {
     recordTodaySnapshot();
+    recordWorkoutSnapshots();
   } catch (error) {
     console.error("History snapshot failed", error);
   }
@@ -8545,6 +8550,12 @@ function ensureCurrentWeek() {
   store.meta = store.meta || {};
   if (store.meta.weekId === weekId) {
     return false;
+  }
+  // Čekirani treningi prošle nedelje ostaju u dnevniku treninga pre brisanja.
+  try {
+    recordWorkoutSnapshots();
+  } catch (error) {
+    console.error("Workout history snapshot failed", error);
   }
   (store.weeklyPlanEntries || []).forEach((entry) => {
     entry.done = false;
@@ -17924,6 +17935,18 @@ function renderTrainingTab() {
 
     <h2 class="today-group-title section-group-title">Evidencija</h2>
     <div class="section-toolbox section-toolbox--list">
+    <details id="workout-history-details" class="section form-collapse form-collapse--view" ${state.workoutHistoryOpen ? "open" : ""}>
+      <summary>
+        <span class="today-more-icon today-more-icon--history" aria-hidden="true">${phIcon("calendar", "regular")}</span>
+        <span class="form-collapse-title">Istorija treninga</span>
+        ${renderCollapseHint((() => {
+          const count = getWorkoutDays().length;
+          return count ? `${count} ${srPlural(count, "dan", "dana", "dana")}` : "nema";
+        })())}
+        <span class="form-collapse-icon form-collapse-icon--chevron" aria-hidden="true">${renderChevronIcon(false)}</span>
+      </summary>
+      <div class="wkh-body">${renderWorkoutHistoryBody({ limit: 8 })}</div>
+    </details>
     <details id="training-progress-details" class="section form-collapse form-collapse--view" ${state.trainingProgressOpen ? "open" : ""}>
       <summary>
         <span class="today-more-icon today-more-icon--progress" aria-hidden="true">${phIcon("progress", "fill")}</span>
@@ -22044,6 +22067,269 @@ function renderMeasurementDelta(delta, unit) {
   </span>`;
 }
 
+// ---- Dnevnik treninga ------------------------------------------------------
+// Čekirane vežbe žive po danu u nedelji i brišu se svakog ponedeljka
+// (ensureCurrentWeek), pa urađen trening ranije nije ostajao nigde zapisan.
+// Ovde svaki trening dobija red po datumu: naziv, koliko vežbi je urađeno i
+// kada je čekirana prva i poslednja vežba. Poziva se iz persist(), pa hvata
+// svaki put kojim se čekiranje menja (Trening, unos kilaže, „sve odrađeno“).
+const WORKOUT_HISTORY_LIMIT = 800;
+
+function getWorkoutHistory() {
+  if (!Array.isArray(store.workoutHistory)) {
+    store.workoutHistory = [];
+  }
+  return store.workoutHistory;
+}
+
+function recordWorkoutSnapshots() {
+  // Čekiranja pripadaju nedelji upisanoj u meta.weekId; posle ponoći u
+  // nedelju to je još prošla nedelja, dok je ensureCurrentWeek ne zatvori.
+  const weekId = /^\d{4}-\d{2}-\d{2}$/.test(String(store.meta?.weekId || "")) ? store.meta.weekId : getCurrentWeekId();
+  const [year, month, day] = weekId.split("-").map(Number);
+  const today = getTodayDateValue();
+  const nowIso = new Date().toISOString();
+  const history = getWorkoutHistory();
+  const seen = new Set();
+  Object.entries(store.trainingCompletionsByWeekday || {}).forEach(([weekday, bucket]) => {
+    const index = WEEKDAYS.indexOf(weekday);
+    if (index < 0 || !bucket || typeof bucket !== "object") {
+      return;
+    }
+    Object.entries(bucket).forEach(([templateId, exercises]) => {
+      const done = Object.values(exercises && typeof exercises === "object" ? exercises : {}).filter(Boolean).length;
+      if (!done) {
+        return;
+      }
+      const id = `${weekId}|${weekday}|${templateId}`;
+      seen.add(id);
+      const template = (store.trainingTemplates || []).find((item) => item.id === templateId);
+      let entry = history.find((item) => item && item.id === id);
+      if (!entry) {
+        // Datum tog dana u nedelji, ali nikad u budućnosti: subotnji trening
+        // odrađen u petak je urađen u petak.
+        const dayDate = getLocalDateInputValue(new Date(year, month - 1, day + index));
+        entry = { id, weekId, weekday, templateId, date: dayDate > today ? today : dayDate, name: "", done: 0, total: 0, startedAt: nowIso, finishedAt: nowIso };
+        history.push(entry);
+      }
+      if (done > toNumber(entry.done)) {
+        entry.finishedAt = nowIso;
+      }
+      entry.done = done;
+      entry.total = Math.max(done, Array.isArray(template?.exercises) ? template.exercises.length : toNumber(entry.total));
+      entry.name = String(template?.name || entry.name || "").trim() || "Trening";
+      const kcal = Math.round(getTrainingBurnForDay(weekday));
+      if (kcal > 0) {
+        entry.kcal = kcal;
+      } else {
+        delete entry.kcal;
+      }
+    });
+  });
+  // Odčekiran trening ove nedelje nestaje iz dnevnika; ranije nedelje se ne diraju.
+  const kept = history.filter((item) => item && typeof item === "object" && (item.weekId !== weekId || seen.has(item.id)));
+  store.workoutHistory = kept.length > WORKOUT_HISTORY_LIMIT ? kept.sort((a, b) => String(a.date).localeCompare(String(b.date))).slice(-WORKOUT_HISTORY_LIMIT) : kept;
+}
+
+// Trajanje treninga: od prve do poslednje čekirane vežbe. Računa se samo kad
+// ima smisla (isti dan, 5 min do 3 h); trening čekiran odjednom nema trajanje.
+function getWorkoutEntryMinutes(entry) {
+  const start = Date.parse(entry?.startedAt || "");
+  const end = Date.parse(entry?.finishedAt || "");
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    return 0;
+  }
+  const minutes = Math.round((end - start) / 60000);
+  return minutes >= 5 && minutes <= 180 && getLocalDateInputValue(new Date(start)) === entry.date ? minutes : 0;
+}
+
+// Dani sa treningom iz tri izvora: čekirani trening iz plana, upisane kilaže
+// i treninzi iz Apple Zdravlja / trčanja. Sve se spaja po datumu, pa trening
+// koji je i čekiran i snimljen satom ostaje jedan dan, ne dva.
+function getWorkoutDays() {
+  const days = new Map();
+  const ensure = (date) => {
+    if (!days.has(date)) {
+      days.set(date, { date, sessions: [], sets: 0, volume: 0, loggedExercises: new Set(), health: [], runs: [] });
+    }
+    return days.get(date);
+  };
+  const valid = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || "")) ? String(value) : "");
+  getWorkoutHistory().forEach((entry) => {
+    const date = valid(entry?.date);
+    if (date && toNumber(entry.done) > 0) {
+      ensure(date).sessions.push(entry);
+    }
+  });
+  (store.trainingProgressLogs || []).forEach((log) => {
+    const date = valid(normalizeDateValue(log?.date));
+    if (!date) {
+      return;
+    }
+    const dayRecord = ensure(date);
+    const name = String(log.exerciseName || "").trim();
+    if (name) {
+      dayRecord.loggedExercises.add(name);
+    }
+    (Array.isArray(log.sets) ? log.sets : []).forEach((set) => {
+      const kg = toNumber(set?.kg);
+      const reps = toNumber(set?.reps);
+      if (reps > 0) {
+        dayRecord.sets += 1;
+        dayRecord.volume += Math.max(0, kg) * reps;
+      }
+    });
+  });
+  Object.entries(store.activityByDate || {}).forEach(([key, record]) => {
+    const date = valid(key);
+    const workouts = Array.isArray(record?.workouts) ? record.workouts.filter((workout) => workout && String(workout.name || "").trim()) : [];
+    if (date && workouts.length) {
+      ensure(date).health.push(...workouts);
+    }
+  });
+  (store.runs || []).forEach((run) => {
+    const date = valid(normalizeDateValue(run?.date));
+    if (date && toNumber(run.distanceKm) > 0) {
+      ensure(date).runs.push(run);
+    }
+  });
+  return [...days.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
+// Poslednjih `weeks` nedelja (ponedeljak–nedelja): koliko dana ima trening.
+function getWorkoutWeeks(days, weeks = 8) {
+  const [year, month, day] = getCurrentWeekId().split("-").map(Number);
+  const dates = new Set(days.map((item) => item.date));
+  const out = [];
+  for (let offset = weeks - 1; offset >= 0; offset -= 1) {
+    const monday = new Date(year, month - 1, day - offset * 7);
+    let count = 0;
+    for (let index = 0; index < 7; index += 1) {
+      if (dates.has(getLocalDateInputValue(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + index)))) {
+        count += 1;
+      }
+    }
+    out.push({ monday, count, current: offset === 0 });
+  }
+  return out;
+}
+
+function describeWorkoutDay(dayRecord) {
+  const names = [...new Set(dayRecord.sessions.map((entry) => entry.name).filter(Boolean))];
+  const healthNames = [...new Set(dayRecord.health.map((workout) => String(workout.name).trim()))];
+  const runKm = dayRecord.runs.reduce((sum, run) => sum + toNumber(run.distanceKm), 0);
+  let title = names.join(" + ");
+  if (!title && runKm > 0) title = "Trčanje";
+  if (!title && healthNames.length) title = healthNames.join(" + ");
+  if (!title) title = [...dayRecord.loggedExercises].slice(0, 2).join(", ") + (dayRecord.loggedExercises.size > 2 ? ` +${dayRecord.loggedExercises.size - 2}` : "");
+  const facts = [];
+  const done = dayRecord.sessions.reduce((sum, entry) => sum + toNumber(entry.done), 0);
+  const total = dayRecord.sessions.reduce((sum, entry) => sum + toNumber(entry.total), 0);
+  if (total > 0) facts.push(`${done}/${total} ${srPlural(total, "vežba", "vežbe", "vežbi")}`);
+  const minutes = dayRecord.sessions.reduce((sum, entry) => sum + getWorkoutEntryMinutes(entry), 0);
+  if (minutes > 0) facts.push(`oko ${minutes} min`);
+  if (dayRecord.sets > 0) facts.push(`${dayRecord.sets} ${srPlural(dayRecord.sets, "serija", "serije", "serija")}`);
+  if (dayRecord.volume > 0) facts.push(`${Math.round(dayRecord.volume).toLocaleString("sr-RS")} kg`);
+  const kcal = Math.max(0, ...dayRecord.sessions.map((entry) => toNumber(entry.kcal)));
+  if (kcal > 0) facts.push(`${kcal} kcal`);
+  if (!names.length && runKm > 0) facts.push(`${formatDecimal(runKm, 1)} km`);
+  // Sat: samo ono što nije već rečeno naslovom.
+  const extra = [];
+  if (names.length && runKm > 0) extra.push(`Trčanje ${formatDecimal(runKm, 1)} km`);
+  dayRecord.health.forEach((workout) => {
+    const name = String(workout.name).trim();
+    if (runKm > 0 && /tr[cč]anje/i.test(name)) return;
+    const parts = [name];
+    if (toNumber(workout.durationSec) > 0) parts.push(formatRunDuration(workout.durationSec));
+    if (toNumber(workout.kcal) > 0) parts.push(`${Math.round(toNumber(workout.kcal))} kcal`);
+    if (names.length || name !== title || parts.length > 1) extra.push(parts.join(" · "));
+  });
+  return { title, facts, extra: [...new Set(extra)] };
+}
+
+function renderWorkoutHistoryBody({ limit = 8 } = {}) {
+  const days = getWorkoutDays();
+  if (!days.length) {
+    return `<div class="empty">Još nema zapisanih treninga. Čekiraj vežbe na dan treninga i ovde ostaje trag: šta si radio i koliko puta nedeljno treniraš.</div>`;
+  }
+  const weeks = getWorkoutWeeks(days, 8);
+  const maxCount = Math.max(1, ...weeks.map((week) => week.count));
+  const totalDays = weeks.reduce((sum, week) => sum + week.count, 0);
+  const firstLogged = getWorkoutHistory().reduce((min, entry) => (entry?.date && (!min || entry.date < min) ? entry.date : min), "");
+  const windowStart = getLocalDateInputValue(weeks[0].monday);
+  const shown = state.workoutHistoryAll ? days.slice(0, 60) : days.slice(0, limit);
+  const weekdayShort = (date) => weekdayLabel(WEEKDAYS[(getDateValueAsLocalDate(date).getDay() + 6) % 7]).slice(0, 3).toLowerCase();
+  return `
+      <p class="wkh-summary"><strong>${totalDays}</strong> ${srPlural(totalDays, "dan", "dana", "dana")} sa treningom u 8 nedelja · prosek <strong>${formatDecimal(totalDays / 8, 1)}</strong> nedeljno</p>
+      <div class="wkh-bars" role="img" aria-label="Dani sa treningom po nedeljama: ${weeks.map((week) => week.count).join(", ")}">
+        ${weeks
+          .map(
+            (week) => `
+          <div class="wkh-bar ${week.current ? "is-current" : ""}">
+            <span class="wkh-bar-value">${week.count || ""}</span>
+            <span class="wkh-bar-track"><span style="height:${week.count ? Math.max(12, Math.round((week.count / maxCount) * 100)) : 0}%"></span></span>
+            <span class="wkh-bar-label">${week.current ? "ova" : `${week.monday.getDate()}.${week.monday.getMonth() + 1}.`}</span>
+          </div>`
+          )
+          .join("")}
+      </div>
+      ${
+        !firstLogged || firstLogged > windowStart
+          ? `<p class="footer-note wkh-note">Svaki čekiran trening se beleži od ${firstLogged ? formatDateValueLabel(firstLogged).replace(/ \d{4}\.$/, "") : "sada"}. Ranije nedelje se vide samo ako si upisivao kilaže ili je trening stigao iz Zdravlja.</p>`
+          : ""
+      }
+      <ul class="wkh-list">
+        ${shown
+          .map((dayRecord) => {
+            const info = describeWorkoutDay(dayRecord);
+            return `
+          <li class="wkh-row">
+            <div class="wkh-row-date"><strong>${weekdayShort(dayRecord.date)}</strong><span>${Number(dayRecord.date.slice(8, 10))}. ${Number(dayRecord.date.slice(5, 7))}.</span></div>
+            <div class="wkh-row-copy">
+              <strong>${escapeHtml(info.title || "Trening")}</strong>
+              ${info.facts.length ? `<span>${escapeHtml(info.facts.join(" · "))}</span>` : ""}
+              ${info.extra.length ? `<span class="wkh-row-extra">${escapeHtml(info.extra.join(" · "))}</span>` : ""}
+            </div>
+          </li>`;
+          })
+          .join("")}
+      </ul>
+      ${
+        days.length > limit
+          ? `<button class="text-link-button wkh-more" type="button" data-action="toggle-workout-history-all">${state.workoutHistoryAll ? "Prikaži manje" : `Prikaži sve (${Math.min(days.length, 60)})`}</button>`
+          : ""
+      }`;
+}
+
+// Napredak → Pregled: isti dnevnik kao kartica.
+function renderWorkoutHistoryCard() {
+  return `
+    <section class="section wkh-card">
+      ${renderSectionLead("Treninzi", "")}
+      ${renderWorkoutHistoryBody({ limit: 5 })}
+    </section>`;
+}
+
+// Trening je upravo kompletiran: kratka potvrda sa onim što je zabeleženo.
+function celebrateWorkoutIfDone(weekday, templateId, wasComplete) {
+  const template = (store.trainingTemplates || []).find((item) => item.id === templateId);
+  if (!template || wasComplete) {
+    return;
+  }
+  const completion = getTrainingTemplateCompletionCount(template, weekday);
+  if (!completion.totalCount || completion.completedCount !== completion.totalCount) {
+    return;
+  }
+  const entry = getWorkoutHistory().find((item) => item && item.weekday === weekday && item.templateId === templateId && item.weekId === (store.meta?.weekId || getCurrentWeekId()));
+  const facts = [`${completion.totalCount} ${srPlural(completion.totalCount, "vežba", "vežbe", "vežbi")}`];
+  const minutes = entry ? getWorkoutEntryMinutes(entry) : 0;
+  if (minutes > 0) facts.push(`oko ${minutes} min`);
+  const dayRecord = entry ? getWorkoutDays().find((item) => item.date === entry.date) : null;
+  if (dayRecord?.sets > 0) facts.push(`${dayRecord.sets} ${srPlural(dayRecord.sets, "serija", "serije", "serija")}`);
+  nativeHaptic("success");
+  showFeedbackToast({ title: "Trening završen", detail: `${template.name}: ${facts.join(" · ")}`, duration: 3200 });
+}
+
 // ---- Daily history / dnevnik ----------------------------------------------
 // Each day's actual numbers are snapshotted by date so the plan (a weekly
 // template) gains a longitudinal record: calendar heatmap, averages, streak.
@@ -23263,6 +23549,8 @@ function renderProgressTab() {
         ${renderWeightChartCard()}
         ${renderRecoveryCard()}
         ${renderProgressSummary(summary)}
+        <h2 class="today-group-title section-group-title">Trening</h2>
+        ${renderWorkoutHistoryCard()}
       </div>
       <div class="progress-overview-col">
         <h2 class="today-group-title section-group-title">Ishrana i navike</h2>
@@ -25052,6 +25340,7 @@ async function handleDocumentClick(event) {
       const completion = getTrainingTemplateCompletionCount(template, state.selectedWeekday);
       const nextDone = completion.completedCount !== completion.totalCount;
       setTrainingTemplateCompletion(state.selectedWeekday, template, nextDone);
+      celebrateWorkoutIfDone(state.selectedWeekday, template.id, !nextDone);
       announce(
         nextDone
           ? `Trening „${template.name}“ je označen kao odrađen.`
@@ -25079,9 +25368,12 @@ async function handleDocumentClick(event) {
       return;
     }
 
+    const toggledTemplate = (store.trainingTemplates || []).find((item) => item.id === templateId);
+    const completionBefore = toggledTemplate ? getTrainingTemplateCompletionCount(toggledTemplate, state.selectedWeekday) : null;
     toggleTrainingExerciseCompletion(state.selectedWeekday, templateId, exerciseId);
     persist();
     render();
+    celebrateWorkoutIfDone(state.selectedWeekday, templateId, Boolean(completionBefore && completionBefore.completedCount === completionBefore.totalCount));
     return;
   }
 
@@ -28798,6 +29090,12 @@ async function handleDocumentClick(event) {
     return;
   }
 
+  if (action === "toggle-workout-history-all") {
+    state.workoutHistoryAll = !state.workoutHistoryAll;
+    render();
+    return;
+  }
+
   if (action === "toggle-settings-row") {
     const row = String(actionTarget.dataset.row || "");
     state.settingsOpenRow = state.settingsOpenRow === row ? "" : row;
@@ -30665,6 +30963,9 @@ document.addEventListener(
   (event) => {
     if (event.target && event.target.id === "training-progress-details") {
       state.trainingProgressOpen = event.target.open;
+    }
+    if (event.target && event.target.id === "workout-history-details") {
+      state.workoutHistoryOpen = event.target.open;
     }
   },
   true

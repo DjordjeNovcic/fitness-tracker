@@ -322,11 +322,15 @@ async function checkActions() {
   const openRows = await page.$$eval(".sfold.is-open", (rows) => rows.length);
   if (openRows !== 1 || !(await page.$('[data-action="sign-out"]'))) fail("Profil", `otvoreno redova: ${openRows}, ili nema „Odjavi se“`);
   // Danas na telefonu: pločice su jedan red koji se lista i ne širi stranicu.
+  // Novo učitavanje vraća izabrani dan na danas: raniji koraci mogu da
+  // ostave izabran budući dan (nedeljom), a on nema pločice.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => (location.hash = "plan"));
-  await page.waitForTimeout(600);
+  await page.reload();
+  await page.waitForTimeout(2500);
   const tileRow = await page.evaluate(() => {
     const row = document.querySelector(".today-tiles");
+    if (!row) return { oneRow: false, scrolls: false, pageWide: false };
     const tops = [...row.children].map((tile) => Math.round(tile.getBoundingClientRect().top));
     return { oneRow: new Set(tops).size === 1, scrolls: row.scrollWidth > row.clientWidth, pageWide: document.documentElement.scrollWidth > window.innerWidth + 1 };
   });
@@ -342,6 +346,57 @@ async function checkActions() {
   await page.click('.group-seg-nav [data-tab="running"]');
   await page.waitForTimeout(500);
   if (!(await page.$('.group-seg-nav .is-active[data-tab="running"]'))) fail("Gornji tabovi", "dodir na „Trčanje“ ne menja tab");
+  // Dnevnik treninga: čekiran trening ostaje zapisan po datumu i preživi
+  // ponedeljak, kad se čekiranja brišu.
+  await page.evaluate(() => (location.hash = "training"));
+  await page.waitForTimeout(500);
+  for (const weekday of ["Ponedeljak", "Utorak", "Sreda", "Cetvrtak", "Petak", "Subota", "Nedelja"]) {
+    if (await page.$('.app-main [data-action="toggle-training-template-done"]')) break;
+    await page.evaluate((day) => document.querySelector(`.app-main [data-action="select-weekday"][data-weekday="${day}"]`)?.click(), weekday);
+    await page.waitForTimeout(400);
+  }
+  const readStore = () =>
+    page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) {
+        try {
+          const value = JSON.parse(localStorage.getItem(key));
+          if (value && Array.isArray(value.workoutHistory) && value.meta) return { key, weekId: value.meta.weekId, history: value.workoutHistory, checked: Object.keys(value.trainingCompletionsByWeekday || {}).length };
+        } catch {}
+      }
+      return null;
+    });
+  const allDone = await page.evaluate(() => {
+    const boxes = [...document.querySelectorAll('.app-main [data-action="toggle-training-exercise"]')];
+    return boxes.length > 0 && boxes.every((box) => box.checked || box.getAttribute("aria-pressed") === "true" || box.getAttribute("aria-checked") === "true");
+  });
+  if (!allDone) {
+    await page.evaluate(() => document.querySelector('.app-main [data-action="toggle-training-template-done"]')?.click());
+    await page.waitForTimeout(600);
+  }
+  const logged = await readStore();
+  const current = logged?.history.find((entry) => entry.weekId === logged.weekId && entry.done > 0 && entry.done === entry.total);
+  if (!current) fail("Dnevnik treninga", `završen trening nije zapisan (${JSON.stringify(logged?.history || null).slice(0, 200)})`);
+  const rowText = await page.evaluate(() => {
+    const details = document.querySelector("#workout-history-details");
+    if (details) details.open = true;
+    return details?.querySelector(".wkh-list")?.textContent.replace(/\s+/g, " ") || "";
+  });
+  if (current && !rowText.includes(current.name)) fail("Dnevnik treninga", `„${current.name}“ se ne vidi u Istoriji treninga`);
+  if (logged) {
+    await page.waitForTimeout(1200);
+    await page.evaluate((key) => {
+      const value = JSON.parse(localStorage.getItem(key));
+      value.meta.weekId = "2020-01-06";
+      value.workoutHistory = [];
+      localStorage.setItem(key, JSON.stringify(value));
+    }, logged.key);
+    await page.reload();
+    await page.waitForTimeout(2500);
+    const after = await readStore();
+    const archived = after?.history.find((entry) => entry.weekId === "2020-01-06" && entry.done > 0 && /^2020-01-(0[6-9]|1[0-2])$/.test(entry.date));
+    if (!archived) fail("Dnevnik treninga", `trening prošle nedelje nije sačuvan pre brisanja čekiranja (${JSON.stringify(after?.history || null).slice(0, 200)})`);
+    if (after?.checked) fail("Dnevnik treninga", "čekiranja nisu obrisana za novu nedelju");
+  }
   if (tileRow.pageWide) fail("Danas", "red pločica širi stranicu u stranu");
 
   errors.forEach((message) => fail("radnje", `JS greška: ${message}`));
@@ -451,7 +506,9 @@ async function checkNative() {
       const names = ["Nedelja", "Ponedeljak", "Utorak", "Sreda", "Cetvrtak", "Petak", "Subota"];
       const date = new Date();
       date.setDate(date.getDate() - 1);
-      return new Date().getDay() === 1 ? "" : names[date.getDay()];
+      // Nedeljom traka dana već pokazuje narednu nedelju (planiranje), pa se
+      // jučerašnja subota ne može otvoriti; ponedeljkom je juče prošla nedelja.
+      return [0, 1].includes(new Date().getDay()) ? "" : names[date.getDay()];
     });
     const dayChip = yesterday ? page.locator(`.chip[data-action="select-weekday"][data-weekday="${yesterday}"]`).first() : null;
     if (dayChip && (await dayChip.count())) {
