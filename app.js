@@ -32094,3 +32094,9 @@ window.addEventListener(
   },
   { passive: true }
 );
+
+// Samo za testove: tests/smoke.mjs postavlja zastavicu pre učitavanja i tako
+// proverava računicu (kalorije, makroi, 1RM) bez prolaska kroz ekran.
+if (window.__ftExposeCalc) {
+  window.__ftCalc = { getBmrEstimate, splitMacros, suggestWaterMl, getGoalRecommendation, calculateEntry, getDayTotals, estimateOneRepMax, getSystemTextScale, GOAL_MODES };
+}

@@ -53,7 +53,7 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
 - Funte i imperijalne jedinice.
 - Prepoznavanje hrane sa slike. Tražilo bi slanje slika spoljnom AI servisu, za šta je potrebna tvoja izričita dozvola.
 - Nedeljni rezime kao obaveštenje; zajednički „tihi sati“ za sva obaveštenja (voda i podrška imaju svoj raspon).
-- Jedinični testovi za računanje kalorija i makroa. Postoji jedan test od kraja do kraja (570 redova).
+- ~~Testovi za računanje kalorija i makroa~~: dodati (odeljak 11).
 
 ## 3. Nalazi po težini
 
@@ -198,3 +198,12 @@ na telefonu: promeni veličinu teksta u Podešavanjima i vrati se u aplikaciju.
 Provera: u pregledaču, obe teme, i na 130 % teksta. Test čekira obrok, proverava
 zapis i detalje dana, odčekira i proverava da se stanje vratilo. Naknadno
 čekiranje za juče provereno ručno (čekirano +378 kcal, odčekirano nazad).
+
+## 11. Provere računice (urađeno)
+
+Test sada proverava i samu računicu, na vrednostima izračunatim ručno:
+BMR (Mifflin-St Jeor) za muškarca i ženu, cilj kalorija za održavanje,
+mršavljenje i masu, donju granicu (cilj ne ide ispod BMR), raspodelu makroa
+(uključujući slučaj velike telesne mase, gde makroi ne smeju da premaše cilj
+i UH ostaje bar 20 %), preporuku vode, obračun namirnice na 100 g i po komadu,
+zbir dana, procenu 1RM i skaliranje teksta.

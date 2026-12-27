@@ -78,6 +78,7 @@ async function openPage({ width = 390, theme = "light", mode = "demo" } = {}) {
   await context.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort());
   await context.addInitScript(
     ({ theme, mode }) => {
+      window.__ftExposeCalc = true;
       try {
         if (!sessionStorage.getItem("smoke-init")) {
           sessionStorage.setItem("smoke-init", "1");
@@ -413,6 +414,56 @@ async function checkActions() {
     if (large.cut.length) fail("Veći tekst", `${tab}: odsečeno „${large.cut.join("“, „")}“`);
   }
   await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+
+  // Računica: kalorije, makroi, voda, 1RM i skaliranje teksta, bez ekrana.
+  const calc = await page.evaluate(() => {
+    const c = window.__ftCalc;
+    if (!c) return null;
+    const male = { weightKg: 80, heightCm: 180, age: 30, sex: "male" };
+    const lose = c.GOAL_MODES.find((mode) => mode.id === "lose");
+    const heavy = c.splitMacros(1800, 150, lose);
+    const rec = (activityLevel, targetMode, paceLevel) => c.getGoalRecommendation({ ...male, activityLevel }, { targetMode, paceLevel });
+    return {
+      bmrMale: c.getBmrEstimate(male),
+      bmrFemale: c.getBmrEstimate({ weightKg: 60, heightCm: 165, age: 30, sex: "female" }),
+      bmrMissing: c.getBmrEstimate({ weightKg: 80 }),
+      maintain: rec("moderate", "maintain", "umereno").targetCalories,
+      loseMild: rec("moderate", "lose", "blago").targetCalories,
+      gain: rec("moderate", "gain", "umereno").targetCalories,
+      loseFloor: rec("sedentary", "lose", "umereno").targetCalories,
+      split: c.splitMacros(2484, 80, lose),
+      heavyKcal: heavy.protein * 4 + heavy.fat * 9 + heavy.carbs * 4,
+      heavyCarbKcal: heavy.carbs * 4,
+      water: [80, 0, 200, 30].map((kg) => c.suggestWaterMl(kg)),
+      grams: c.calculateEntry({ kcal: 200, protein: 10, carbs: 20, fat: 5 }, 150),
+      piece: c.calculateEntry({ servingUnit: "piece", kcal: 80, protein: 6, carbs: 1, fat: 5 }, 2),
+      totals: c.getDayTotals([{ totals: { kcal: 100, protein: 1, carbs: 2, fat: 3 } }, { totals: { kcal: 50.5, protein: 1, carbs: 2, fat: 3 } }]),
+      orm: [c.estimateOneRepMax(100, "5"), c.estimateOneRepMax(100, "1"), c.estimateOneRepMax(100, "15"), c.estimateOneRepMax(0, "5")],
+      text: [17, 19, 23, 53, 14, 0, 17.2].map((px) => c.getSystemTextScale(px)),
+    };
+  });
+  if (!calc) fail("Računica", "funkcije nisu dostupne testu");
+  else {
+    const expect = (name, actual, wanted) => {
+      if (JSON.stringify(actual) !== JSON.stringify(wanted)) fail("Računica", `${name}: ${JSON.stringify(actual)}, očekivano ${JSON.stringify(wanted)}`);
+    };
+    expect("BMR muškarac 80 kg/180 cm/30 g", calc.bmrMale, 1780);
+    expect("BMR žena 60 kg/165 cm/30 g", calc.bmrFemale, 1320);
+    expect("BMR bez podataka", calc.bmrMissing, null);
+    expect("održavanje, umerena aktivnost", calc.maintain, 2759);
+    expect("mršavljenje 0,25 kg/ned", calc.loseMild, 2484);
+    expect("masa 0,25 kg/ned", calc.gain, 3034);
+    expect("mršavljenje ne ide ispod BMR", calc.loseFloor, 1780);
+    expect("makroi 2484 kcal/80 kg", calc.split, { protein: 176, fat: 64, carbs: 301 });
+    if (Math.abs(calc.heavyKcal - 1800) > 8) fail("Računica", `makroi za 150 kg ne daju cilj: ${calc.heavyKcal} kcal umesto 1800`);
+    if (calc.heavyCarbKcal < 1800 * 0.2 - 4) fail("Računica", `UH ispod 20 % kalorija: ${calc.heavyCarbKcal} kcal`);
+    expect("voda", calc.water, [2750, 2500, 4000, 1500]);
+    expect("namirnica na 100 g, 150 g", calc.grams, { kcal: 300, protein: 15, carbs: 30, fat: 7.5 });
+    expect("namirnica po komadu, 2 kom", calc.piece, { kcal: 160, protein: 12, carbs: 2, fat: 10 });
+    expect("zbir dana", calc.totals, { kcal: 150.5, protein: 2, carbs: 4, fat: 6 });
+    expect("1RM", [Math.round(calc.orm[0] * 10) / 10, calc.orm[1], calc.orm[2], calc.orm[3]], [116.7, 100, null, null]);
+    expect("veličina teksta", calc.text, [1, 1.12, 1.3, 1.3, 0.88, 1, 1]);
+  }
 
   // Naziv recepta se unosi u prozoru aplikacije, ne u sistemskom prompt-u.
   let nativeDialogs = 0;
