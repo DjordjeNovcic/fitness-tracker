@@ -346,6 +346,30 @@ async function checkActions() {
   await page.click('.group-seg-nav [data-tab="running"]');
   await page.waitForTimeout(500);
   if (!(await page.$('.group-seg-nav .is-active[data-tab="running"]'))) fail("Gornji tabovi", "dodir na „Trčanje“ ne menja tab");
+  // Veći tekst (iOS veličina teksta do 130 %): ništa se ne odseca sa „…“ i
+  // stranica se ne širi. Pregled jelovnika u zatvorenom obroku je namerno jedan red.
+  for (const tab of ["plan", "training", "progress", "goals"]) {
+    await page.evaluate((t) => {
+      document.documentElement.style.fontSize = "130%";
+      location.hash = t;
+    }, tab);
+    await page.waitForTimeout(600);
+    const large = await page.evaluate(() => ({
+      wide: document.documentElement.scrollWidth > window.innerWidth + 1,
+      cut: [...document.querySelectorAll(".app-main *")]
+        .filter((el) => {
+          const style = getComputedStyle(el);
+          const rect = el.getBoundingClientRect();
+          return style.textOverflow === "ellipsis" && rect.width > 0 && rect.height > 0 && el.scrollWidth > el.clientWidth + 1 && !el.classList.contains("meal-head-items");
+        })
+        .map((el) => el.textContent.trim().slice(0, 30))
+        .slice(0, 3),
+    }));
+    if (large.wide) fail("Veći tekst", `${tab}: stranica je šira od ekrana`);
+    if (large.cut.length) fail("Veći tekst", `${tab}: odsečeno „${large.cut.join("“, „")}“`);
+  }
+  await page.evaluate(() => (document.documentElement.style.fontSize = ""));
+
   // Naziv recepta se unosi u prozoru aplikacije, ne u sistemskom prompt-u.
   let nativeDialogs = 0;
   const countDialog = (dialog) => {

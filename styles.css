@@ -26556,3 +26556,18 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
 .prompt-sheet-input { width: 100%; min-height: 46px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--ios-fill, rgba(118, 118, 128, 0.12)); color: var(--ink); font: inherit; font-size: 1.0625rem; }
 .prompt-sheet-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .prompt-sheet .solid-button:disabled { opacity: 0.45; }
+
+/* ==========================================================================
+   4.0 — Veći tekst (veličina teksta iz iOS podešavanja): natpisi se prelamaju
+   u novi red umesto da se odseku sa „…“.
+   ========================================================================== */
+:root[data-theme] .today-hub-sub { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; overflow-wrap: anywhere; }
+:root[data-theme] .training-week-item-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+:root[data-theme] .section-toolbox .form-collapse > summary .form-collapse-hint { flex: 0 0 auto; max-width: 46%; overflow: visible; text-overflow: clip; white-space: normal; text-align: right; }
+:root[data-theme] .section-toolbox .form-collapse > summary .form-collapse-title { min-width: 0; overflow-wrap: anywhere; }
+:root[data-theme] .fh-stat-value { white-space: normal; }
+:root[data-theme] .fh-stat-value .fh-stat-unit { white-space: nowrap; }
+:root[data-theme] .plan-meals-section .meal-head-titleline { flex-wrap: wrap; row-gap: 4px; }
+/* Dugmad obroka ostaju jednaka dok staju; kad ne staju, prelaze u novi red
+   umesto da tekst izađe iz dugmeta. */
+:root[data-theme] .app-main .plan-meals-section .meal-card .meal-add-rows > :is(.meal-add-row, .meal-more-toggle) { min-width: max-content; }

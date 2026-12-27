@@ -72,7 +72,7 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
 
 ### Važno za utisak prave iOS aplikacije
 
-5. Veličina teksta ne prati iOS podešavanje (pristupačnost).
+5. Veličina teksta nije pratila iOS podešavanje (pristupačnost). **Urađeno, čeka proveru na telefonu** (odeljak 9).
 6. Na 12 mesta su se koristili sistemski prozori pregledača (`prompt`, `confirm`,
    `alert`) umesto prozora aplikacije: naziv recepta, naziv omiljenog treninga,
    izlazak iz grupe, uklanjanje slike, poruke o grešci u formama. **Ispravljeno** (odeljak 8).
@@ -98,7 +98,7 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
 | 2 | Nedelja i protekli dani | Dan u nedelji bez pristupa prošlosti | Da. **Urađeno.** |
 | 3 | Zaštita od pada + test pre TestFlight-a | Pouzdanost, mali zahvat | Da. **Urađeno.** |
 | 4 | Sistemski prozori → prozori aplikacije | Izgled, 12 mesta | Da. **Urađeno.** |
-| 5 | Veličina teksta iz iOS-a | Pristupačnost | Raspored da; samo preuzimanje veličine iz iOS-a ne |
+| 5 | Veličina teksta iz iOS-a | Pristupačnost | Raspored da; preuzimanje veličine iz iOS-a ne. **Urađeno, čeka proveru na telefonu.** |
 | 6 | Dnevnik hrane po datumu | Odgovor na „šta sam jeo u utorak“ | Da |
 | 7 | Trening na satu | Najveća nova funkcija | Ne: build da, ponašanje samo na satu |
 | 8 | Upis treninga u Zdravlje | Krugovi aktivnosti bez sata | Ne: samo na telefonu |
@@ -163,3 +163,20 @@ Provera: u pregledaču na dan koji je nedelja („Sub“ pod „Ova“ otvara ju
 Provera: u pregledaču, obe teme; test otvara prozor za naziv recepta, odustaje,
 proba prazan naziv, čuva i proverava da se sistemski prozor nije pojavio.
 Nije provereno na telefonu: položaj prozora dok je tastatura otvorena.
+
+## 9. Korak 5: veličina teksta iz iOS podešavanja (urađeno, čeka proveru na telefonu)
+
+- iOS aplikacija čita sistemsku veličinu teksta (Podešavanja → Ekran i
+  osvetljenost → Veličina teksta) i skalira ceo tekst u rasponu 88–130 %.
+  Čita se pri pokretanju i pri svakom povratku u aplikaciju.
+- Veličine za pristupačnost iznad toga ostaju na 130 %: do te granice je
+  raspored proveren, preko nje nije.
+- Na pet mesta se tekst pri većim slovima odsecao sa „…“ (pločice Trening i
+  Rutina, nedeljni plan treninga, natpisi u Evidenciji, brojevi u glavnoj
+  kartici, dugmad praznog obroka). Sada se prelama u novi red.
+- Na webu i na Mac-u se ništa ne menja.
+
+Provera: raspored na 88 %, 100 % i 130 % u obe teme, sa demo i praznim nalogom,
+glavni ekrani i podekrani; test na 130 % traži odsečen tekst i širenje stranice.
+**Nije provereno:** da iOS zaista prijavi veličinu aplikaciji. To se vidi samo
+na telefonu: promeni veličinu teksta u Podešavanjima i vrati se u aplikaciju.

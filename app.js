@@ -913,6 +913,61 @@ const NATIVE_APP = (() => {
   }
 })();
 const IS_NATIVE_IOS = Boolean(NATIVE_APP && NATIVE_APP.getPlatform?.() === "ios");
+// Veličina teksta iz iOS podešavanja (Ekran i osvetljenost → Veličina teksta).
+// WebKit kroz font „-apple-system-body“ daje sistemsku veličinu osnovnog teksta
+// (17 px na podrazumevanoj). Skoro sve veličine u aplikaciji su u rem, pa je
+// dovoljno pomeriti osnovnu veličinu na <html>. Raspon je ograničen na
+// 88–130 %: toliko je raspored proveren bez odsečenog teksta. Van iOS
+// aplikacije se ne primenjuje (isti font na Mac-u znači 13 px).
+const SYSTEM_TEXT_BASE_PX = 17;
+const SYSTEM_TEXT_MIN_SCALE = 0.88;
+const SYSTEM_TEXT_MAX_SCALE = 1.3;
+
+function getSystemTextScale(bodyPx) {
+  const px = Number(bodyPx);
+  if (!Number.isFinite(px) || px <= 0) {
+    return 1;
+  }
+  const scale = Math.min(SYSTEM_TEXT_MAX_SCALE, Math.max(SYSTEM_TEXT_MIN_SCALE, px / SYSTEM_TEXT_BASE_PX));
+  return Math.abs(scale - 1) < 0.02 ? 1 : Math.round(scale * 100) / 100;
+}
+
+function applySystemTextSize() {
+  if (!IS_NATIVE_IOS || !document.body) {
+    return;
+  }
+  try {
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none;font:-apple-system-body;";
+    if (!probe.style.font) {
+      return; // pregledač ne poznaje sistemski font: ostaje podrazumevana veličina
+    }
+    document.body.appendChild(probe);
+    const bodyPx = parseFloat(window.getComputedStyle(probe).fontSize);
+    probe.remove();
+    const scale = getSystemTextScale(bodyPx);
+    const root = document.documentElement;
+    root.style.fontSize = scale === 1 ? "" : `${Math.round(scale * 100)}%`;
+    root.classList.toggle("is-large-text", scale >= 1.15);
+  } catch (error) {
+    console.error("System text size failed", error);
+  }
+}
+
+if (IS_NATIVE_IOS) {
+  if (document.body) {
+    applySystemTextSize();
+  } else {
+    document.addEventListener("DOMContentLoaded", applySystemTextSize);
+  }
+  // Veličina se menja u Podešavanjima dok je aplikacija u pozadini.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      applySystemTextSize();
+    }
+  });
+}
+
 if (NATIVE_APP) {
   document.documentElement.classList.add("is-native");
   if (IS_NATIVE_IOS) document.documentElement.classList.add("is-native-ios");
