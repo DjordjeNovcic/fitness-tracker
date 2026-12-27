@@ -48,7 +48,7 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
 - Trening na satu (trenutna vežba, serije, puls, odmor sa vibracijom). Sat danas
   pokazuje samo ishranu. Treninzi sa sata stižu posredno, iz Apple Workout aplikacije preko Zdravlja.
 - Upis treninga iz aplikacije u Apple Zdravlje.
-- Dnevnik pojedene hrane po datumu: za protekle dane čuva se samo zbir (kcal, makroi), ne i spisak namirnica.
+- ~~Dnevnik pojedene hrane po datumu~~: urađeno u koraku 6 (odeljak 10).
 - Podrška za veličinu teksta iz iOS podešavanja (Dynamic Type).
 - Funte i imperijalne jedinice.
 - Prepoznavanje hrane sa slike. Tražilo bi slanje slika spoljnom AI servisu, za šta je potrebna tvoja izričita dozvola.
@@ -99,7 +99,7 @@ urađeno u Swiftu pored web dela, a ekran se iscrtava za 20 do 60 ms.
 | 3 | Zaštita od pada + test pre TestFlight-a | Pouzdanost, mali zahvat | Da. **Urađeno.** |
 | 4 | Sistemski prozori → prozori aplikacije | Izgled, 12 mesta | Da. **Urađeno.** |
 | 5 | Veličina teksta iz iOS-a | Pristupačnost | Raspored da; preuzimanje veličine iz iOS-a ne. **Urađeno, čeka proveru na telefonu.** |
-| 6 | Dnevnik hrane po datumu | Odgovor na „šta sam jeo u utorak“ | Da |
+| 6 | Dnevnik hrane po datumu | Odgovor na „šta sam jeo u utorak“ | Da. **Urađeno.** |
 | 7 | Trening na satu | Najveća nova funkcija | Ne: build da, ponašanje samo na satu |
 | 8 | Upis treninga u Zdravlje | Krugovi aktivnosti bez sata | Ne: samo na telefonu |
 | 9 | Nedeljni rezime, tihi sati | Dopuna obaveštenja | Zakazivanje da, isporuka ne |
@@ -180,3 +180,21 @@ Provera: raspored na 88 %, 100 % i 130 % u obe teme, sa demo i praznim nalogom,
 glavni ekrani i podekrani; test na 130 % traži odsečen tekst i širenje stranice.
 **Nije provereno:** da iOS zaista prijavi veličinu aplikaciji. To se vidi samo
 na telefonu: promeni veličinu teksta u Podešavanjima i vrati se u aplikaciju.
+
+## 10. Korak 6: dnevnik ishrane po datumu (urađeno)
+
+- Uz zbir dana sada se čuva i spisak pojedenog: obrok, namirnica, količina,
+  kalorije. Čuva se poslednjih 120 dana, da nalog ne raste bez granice.
+- Napredak → Dnevnik ishrane: dan se bira dodirom na polje kalendara; ispod
+  stoje kalorije prema cilju, makroi, voda, broj obroka i spisak pojedenog.
+- Obrok čekiran naknadno (za raniji dan ove nedelje) sada ulazi u taj dan.
+  Ranije se dnevnik pisao samo za današnji dan, pa naknadno čekiranje nije
+  menjalo ništa. Raniji dan se dopunjuje tačno za čekirane stavke; postojeći
+  zapis se ne računa iznova, pa ga zamena plana u međuvremenu ne može pregaziti.
+- Za dane pre ove izmene postoji samo zbir; to piše uz dan.
+- Poznato ograničenje: kafa dodata naknadno za raniji dan ne menja kalorije
+  tog dana u dnevniku (za današnji dan se računa).
+
+Provera: u pregledaču, obe teme, i na 130 % teksta. Test čekira obrok, proverava
+zapis i detalje dana, odčekira i proverava da se stanje vratilo. Naknadno
+čekiranje za juče provereno ručno (čekirano +378 kcal, odčekirano nazad).

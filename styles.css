@@ -26571,3 +26571,24 @@ html.is-native-ios :root[data-theme] .fh-big, html.is-native-ios .fh-big { font-
 /* Dugmad obroka ostaju jednaka dok staju; kad ne staju, prelaze u novi red
    umesto da tekst izađe iz dugmeta. */
 :root[data-theme] .app-main .plan-meals-section .meal-card .meal-add-rows > :is(.meal-add-row, .meal-more-toggle) { min-width: max-content; }
+
+/* ==========================================================================
+   4.1 — Dnevnik ishrane: dan se bira dodirom, ispod stoje detalji dana.
+   ========================================================================== */
+:root[data-theme] button.history-cell { display: block; width: 100%; min-width: 0; padding: 0; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:root[data-theme] button.history-cell.is-selected { outline: 2px solid var(--ink); outline-offset: 1.5px; }
+:root[data-theme] button.history-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.history-day { display: grid; gap: 6px; margin-top: 14px; padding-top: 14px; box-shadow: 0 -0.5px 0 var(--ios-hairline, var(--line)); }
+.history-day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.history-day-head strong { font-size: 1rem; font-weight: 700; color: var(--ink); }
+.history-day-head span { font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.history-day-head span b { font-size: 1rem; font-weight: 800; color: var(--ink); }
+.history-day-facts { margin: 0; font-size: 0.8125rem; line-height: 1.45; color: var(--muted); font-variant-numeric: tabular-nums; }
+.history-day-meal { margin-top: 8px; }
+.history-day-meal h3 { margin: 0 0 2px; font-size: 0.8125rem; font-weight: 700; color: var(--muted); }
+.history-day-meal ul { list-style: none; margin: 0; padding: 0; }
+.history-day-meal li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; box-shadow: 0 0.5px 0 var(--ios-hairline, var(--line)); font-size: 0.9375rem; }
+.history-day-meal li:last-child { box-shadow: none; }
+.history-day-meal li > span:first-child { min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.history-day-meal li > span:last-child { flex: none; font-size: 0.8125rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.history-day-note { margin: 4px 0 0; }

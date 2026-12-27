@@ -689,6 +689,7 @@ const state = {
   trainingProgressOpen: false,
   workoutHistoryOpen: false,
   workoutHistoryAll: false,
+  historyDay: "",
   trainingProgressPrefill: "",
   // Unos po serijama ispod vežbe: { key, templateId, exerciseId, sets: [{ kg, reps, done }] }.
   setLogger: null,
@@ -1962,9 +1963,11 @@ function applyPendingNotificationAction() {
     if (!date || !weekday || date > today || date < getCurrentWeekId() || !label) return;
     const entries = getMealEntriesForWeekday(weekday, label, getCurrentWeekTrack());
     if (!entries.length) return;
+    const newlyDoneIds = entries.filter((entry) => !entry.done).map((entry) => entry.id);
     entries.forEach((entry) => {
       entry.done = true;
     });
+    adjustPastDiaryDay(date, newlyDoneIds, 1);
     state.selectedWeekday = weekday;
     state.selectedWeekTrack = getCurrentWeekTrack();
     persist();
@@ -2440,6 +2443,7 @@ function normalizeStoreSnapshot(rawStore = {}, fallback = cloneSeed()) {
       rawStore.shoppingStaples && typeof rawStore.shoppingStaples === "object" ? rawStore.shoppingStaples : {},
     mealPrep: rawStore.mealPrep && typeof rawStore.mealPrep === "object" && !Array.isArray(rawStore.mealPrep) ? rawStore.mealPrep : {},
     workoutHistory: Array.isArray(rawStore.workoutHistory) ? rawStore.workoutHistory : [],
+    foodLog: rawStore.foodLog && typeof rawStore.foodLog === "object" && !Array.isArray(rawStore.foodLog) ? rawStore.foodLog : {},
     mealNotes: rawStore.mealNotes && typeof rawStore.mealNotes === "object" && !Array.isArray(rawStore.mealNotes) ? rawStore.mealNotes : {},
     lockedPlanDays:
       rawStore.lockedPlanDays && typeof rawStore.lockedPlanDays === "object" && !Array.isArray(rawStore.lockedPlanDays) ? rawStore.lockedPlanDays : {},
@@ -2574,6 +2578,8 @@ function ensureStoreCollections(targetStore) {
   targetStore.mealPrep =
     targetStore.mealPrep && typeof targetStore.mealPrep === "object" && !Array.isArray(targetStore.mealPrep) ? targetStore.mealPrep : {};
   targetStore.workoutHistory = Array.isArray(targetStore.workoutHistory) ? targetStore.workoutHistory : [];
+  targetStore.foodLog =
+    targetStore.foodLog && typeof targetStore.foodLog === "object" && !Array.isArray(targetStore.foodLog) ? targetStore.foodLog : {};
   targetStore.mealNotes =
     targetStore.mealNotes && typeof targetStore.mealNotes === "object" && !Array.isArray(targetStore.mealNotes) ? targetStore.mealNotes : {};
   targetStore.lockedPlanDays =
@@ -22452,31 +22458,194 @@ function celebrateWorkoutIfDone(weekday, templateId, wasComplete) {
 // ---- Daily history / dnevnik ----------------------------------------------
 // Each day's actual numbers are snapshotted by date so the plan (a weekly
 // template) gains a longitudinal record: calendar heatmap, averages, streak.
-function recordTodaySnapshot() {
-  const date = getTodayDateValue();
-  const weekday = getTodayWeekday();
+// Zapis jednog dana u dnevnik ishrane: zbir pojedenog i spisak pojedenih
+// namirnica. Važi za danas i za ranije dane ove nedelje; čekiranja starijih
+// dana su obrisana u ponedeljak, pa se njihov zapis više ne dira.
+function recordDaySnapshot(date) {
+  const today = getTodayDateValue();
+  const weekday = weekdayFromDateValue(date);
+  if (!weekday || date > today || date < getCurrentWeekId()) {
+    return;
+  }
   const entries = getPlanEntriesForDay(weekday, getCurrentWeekTrack());
+  const doneEntries = entries.filter((entry) => entry.done);
   // Kafa se pije, ne planira — ulazi u „pojedeno“ u trenutku kad je tapneš, pa
   // dnevnik, prosek i streak vide iste kalorije koje vidi i prsten na „Danas“.
-  const eaten = addTotals(getDayTotals(entries.filter((entry) => entry.done)), getCoffeeTotalsForDate(date));
+  const eaten = addTotals(getDayTotals(doneEntries), getCoffeeTotalsForDate(date));
   const mealLabels = [...new Set(entries.map((entry) => entry.mealLabel))];
   const mealsDone = mealLabels.filter((label) => {
     const mealEntries = entries.filter((entry) => entry.mealLabel === label);
     return mealEntries.length > 0 && mealEntries.every((entry) => entry.done);
   }).length;
   store.history = store.history && typeof store.history === "object" ? store.history : {};
+  const previous = store.history[date];
   store.history[date] = {
     date,
     kcal: roundValue(eaten.kcal, 0),
     protein: roundValue(eaten.protein, 1),
     carbs: roundValue(eaten.carbs, 1),
     fat: roundValue(eaten.fat, 1),
-    calorieGoal: roundValue(store.goals?.calories || 0, 0),
-    waterMl: getTodayWaterMl(),
+    // Cilj raniji dana ostaje onakav kakav je tog dana bio.
+    calorieGoal: date !== today && toNumber(previous?.calorieGoal) > 0 ? previous.calorieGoal : roundValue(store.goals?.calories || 0, 0),
+    waterMl: getTodayWaterMl(date),
     coffeeCups: getCoffeeCupsForDate(date),
     mealsDone,
     mealsTotal: mealLabels.length,
   };
+  recordFoodLog(date, doneEntries);
+}
+
+function recordTodaySnapshot() {
+  recordDaySnapshot(getTodayDateValue());
+}
+
+function buildFoodLogRow(entry) {
+  return {
+    m: entry.mealLabel,
+    n: String(entry.food?.name || entry.foodName || "Namirnica").slice(0, 60),
+    a: entry.food ? formatFoodAmount(entry.food, entry.grams) : `${roundValue(toNumber(entry.grams), 0)} g`,
+    k: roundValue(entry.totals.kcal, 0),
+  };
+}
+
+// Raniji dan ove nedelje kome je naknadno čekirano ili odčekirano „pojedeno“.
+// Postojeći zapis dana se ne računa iznova, nego se menja tačno za te stavke:
+// ako je plan u međuvremenu zamenjen (novi jelovnik, kopiran dan), čekiranja
+// tog dana više ne postoje i ponovni obračun bi pregazio ono što je upisano.
+// `sign` je +1 za čekirano, −1 za odčekirano; poziva se pošto su stavke već
+// promenjene, a za −1 pre nego što se obrišu.
+function adjustPastDiaryDay(date, entryIds, sign) {
+  const today = getTodayDateValue();
+  const weekday = weekdayFromDateValue(date);
+  if (!weekday || !(date < today) || date < getCurrentWeekId() || !Array.isArray(entryIds) || !entryIds.length) {
+    return;
+  }
+  const dayEntries = getPlanEntriesForDay(weekday, getCurrentWeekTrack());
+  const changed = dayEntries.filter((entry) => entryIds.includes(entry.id));
+  if (!changed.length) {
+    return;
+  }
+  store.history = store.history && typeof store.history === "object" ? store.history : {};
+  const snap = store.history[date];
+  if (!snap) {
+    // Dan bez ikakvog zapisa: nema šta da se sačuva, pa se računa iz čekiranja.
+    recordDaySnapshot(date);
+    return;
+  }
+  const delta = getDayTotals(changed);
+  snap.kcal = Math.max(0, roundValue(toNumber(snap.kcal) + sign * delta.kcal, 0));
+  snap.protein = Math.max(0, roundValue(toNumber(snap.protein) + sign * delta.protein, 1));
+  snap.carbs = Math.max(0, roundValue(toNumber(snap.carbs) + sign * delta.carbs, 1));
+  snap.fat = Math.max(0, roundValue(toNumber(snap.fat) + sign * delta.fat, 1));
+  const mealsTotal = Math.max(toNumber(snap.mealsTotal), new Set(dayEntries.map((entry) => entry.mealLabel)).size);
+  let mealsDone = toNumber(snap.mealsDone);
+  [...new Set(changed.map((entry) => entry.mealLabel))].forEach((label) => {
+    const mealEntries = dayEntries.filter((entry) => entry.mealLabel === label);
+    if (sign > 0 && mealEntries.every((entry) => entry.done)) {
+      mealsDone += 1;
+    }
+    if (sign < 0 && mealEntries.every((entry) => entryIds.includes(entry.id))) {
+      mealsDone -= 1;
+    }
+  });
+  snap.mealsTotal = mealsTotal;
+  snap.mealsDone = Math.min(mealsTotal, Math.max(0, mealsDone));
+  store.foodLog = store.foodLog && typeof store.foodLog === "object" && !Array.isArray(store.foodLog) ? store.foodLog : {};
+  const rows = Array.isArray(store.foodLog[date]) ? [...store.foodLog[date]] : [];
+  changed.map(buildFoodLogRow).forEach((row) => {
+    if (sign > 0) {
+      rows.push(row);
+      return;
+    }
+    const index = rows.findIndex((item) => item && item.m === row.m && item.n === row.n && item.a === row.a);
+    if (index >= 0) {
+      rows.splice(index, 1);
+    }
+  });
+  if (rows.length) {
+    store.foodLog[date] = rows;
+  } else {
+    delete store.foodLog[date];
+  }
+}
+
+// Spisak pojedenog po datumu: obrok, namirnica, količina, kcal. Čuva se
+// poslednjih FOOD_LOG_DAYS dana, da nalog ne raste bez granice (ceo nalog je
+// jedan dokument sa ograničenjem od 1 MiB).
+const FOOD_LOG_DAYS = 120;
+
+function recordFoodLog(date, doneEntries) {
+  store.foodLog = store.foodLog && typeof store.foodLog === "object" && !Array.isArray(store.foodLog) ? store.foodLog : {};
+  const rows = doneEntries.map(buildFoodLogRow);
+  if (rows.length) {
+    store.foodLog[date] = rows;
+  } else {
+    delete store.foodLog[date];
+  }
+  const dates = Object.keys(store.foodLog).sort();
+  while (dates.length > FOOD_LOG_DAYS) {
+    delete store.foodLog[dates.shift()];
+  }
+}
+
+// Izabrani dan u dnevniku ishrane: zbir, i spisak ako postoji.
+function renderHistoryDayDetail(date) {
+  const snap = (store.history || {})[date];
+  const weekday = weekdayFromDateValue(date);
+  const title = `${weekday ? weekdayLabel(weekday) : ""}, ${formatDateValueLabel(date).replace(/ \d{4}\.$/, "")}`;
+  if (!snap || !(snap.kcal > 0 || snap.waterMl > 0)) {
+    return `
+      <div class="history-day" aria-live="polite">
+        <div class="history-day-head"><strong>${escapeHtml(title)}</strong></div>
+        <p class="history-day-facts">Nema unosa za ovaj dan.</p>
+      </div>`;
+  }
+  const facts = [`P ${roundValue(snap.protein, 0)} g`, `UH ${roundValue(snap.carbs, 0)} g`, `M ${roundValue(snap.fat, 0)} g`];
+  if (snap.waterMl > 0) facts.push(`voda ${formatDecimal(snap.waterMl / 1000, 1)} L`);
+  if (snap.mealsTotal > 0) facts.push(`obroci ${snap.mealsDone}/${snap.mealsTotal}`);
+  const rows = Array.isArray((store.foodLog || {})[date]) ? store.foodLog[date] : [];
+  const meals = [];
+  rows.forEach((row) => {
+    const label = String(row?.m || "");
+    let group = meals.find((item) => item.label === label);
+    if (!group) {
+      group = { label, rows: [] };
+      meals.push(group);
+    }
+    group.rows.push(row);
+  });
+  meals.sort((a, b) => a.label.localeCompare(b.label, "sr", { numeric: true }));
+  const firstLogged = Object.keys(store.foodLog || {}).sort()[0] || "";
+  return `
+      <div class="history-day" aria-live="polite">
+        <div class="history-day-head">
+          <strong>${escapeHtml(title)}</strong>
+          <span><b>${roundValue(snap.kcal, 0)}</b>${snap.calorieGoal ? ` / ${roundValue(snap.calorieGoal, 0)}` : ""} kcal</span>
+        </div>
+        <p class="history-day-facts">${escapeHtml(facts.join(" · "))}</p>
+        ${
+          meals.length
+            ? meals
+                .map(
+                  (group) => `
+          <div class="history-day-meal">
+            <h3>${escapeHtml(getMealDisplayParts(group.label).title || group.label)}</h3>
+            <ul>
+              ${group.rows.map((row) => `<li><span>${escapeHtml(String(row.n || ""))}</span><span>${escapeHtml(String(row.a || ""))} · ${roundValue(toNumber(row.k), 0)} kcal</span></li>`).join("")}
+            </ul>
+          </div>`
+                )
+                .join("")
+            : snap.kcal > 0
+              ? `<p class="footer-note history-day-note">Za ovaj dan postoji samo zbir. Spisak pojedenog se čuva ${firstLogged ? `od ${formatDateValueLabel(firstLogged).replace(/ \d{4}\.$/, "")}` : "od sada"}, za poslednjih ${FOOD_LOG_DAYS} dana.</p>`
+              : ""
+        }
+        ${
+          meals.length && snap.kcal - rows.reduce((sum, row) => sum + toNumber(row?.k), 0) - getCoffeeTotalsForDate(date).kcal > 60
+            ? `<p class="footer-note history-day-note">Spisak nije potpun: deo dana je upisan pre nego što je spisak počeo da se čuva.</p>`
+            : ""
+        }
+      </div>`;
 }
 
 // Dan je „kompletan“ kad je svaki planirani obrok čekiran — isto pravilo za
@@ -22585,11 +22754,14 @@ function renderProgressHistorySection() {
     const r = snap.kcal / goal;
     return r > 1.1 ? "over" : r >= 0.8 ? "ok" : "low";
   };
+  // Izabran dan: onaj koji je dodirnut, inače poslednji dan sa unosom.
+  const lastWithData = [...days].reverse().find((d) => d.snap && d.snap.kcal > 0);
+  const selectedDate = days.some((d) => d.date === state.historyDay) ? state.historyDay : lastWithData?.date || days[days.length - 1].date;
   const cells = days
     .map((d) => {
       const tone = cellTone(d.snap);
-      const title = d.snap && d.snap.kcal > 0 ? `${d.date}: ${d.snap.kcal} kcal` : `${d.date}: nema unosa`;
-      return `<span class="history-cell" title="${title}" style="background:${toneColor[tone]};"></span>`;
+      const label = `${formatDateValueLabel(d.date).replace(/ \d{4}\.$/, "")}: ${d.snap && d.snap.kcal > 0 ? `${d.snap.kcal} kcal` : "nema unosa"}`;
+      return `<button type="button" class="history-cell ${d.date === selectedDate ? "is-selected" : ""}" data-action="select-history-day" data-date="${d.date}" aria-label="${escapeHtml(label)}" aria-pressed="${d.date === selectedDate}" style="background:${toneColor[tone]};"></button>`;
     })
     .join("");
   return `
@@ -22597,7 +22769,7 @@ function renderProgressHistorySection() {
       <div class="section-header">
         <div class="section-copy">
           <h2>Dnevnik ishrane</h2>
-          <p>Poslednjih 5 nedelja.</p>
+          <p>Poslednjih 5 nedelja. Dodirni dan za detalje.</p>
         </div>
         ${stats.streak > 0 ? `<span class="pill strong pill--success">🔥 ${stats.streak} ${stats.streak === 1 ? "dan" : "dana"} u nizu</span>` : ""}
       </div>
@@ -22640,6 +22812,7 @@ function renderProgressHistorySection() {
           .map(([tone, label]) => `<li><span class="history-legend-swatch" style="background:${toneColor[tone]};"></span>${label}</li>`)
           .join("")}
       </ul>
+      ${renderHistoryDayDetail(selectedDate)}
     </section>`;
 }
 
@@ -26692,9 +26865,11 @@ async function handleDocumentClick(event) {
     if (nextDone && document.querySelector(".feedback-toast")?.textContent.includes("Pojedeno")) {
       dismissFeedbackToast();
     }
+    const flippedIds = mealEntries.filter((entry) => Boolean(entry.done) !== nextDone).map((entry) => entry.id);
     mealEntries.forEach((entry) => {
       entry.done = nextDone;
     });
+    adjustPastDiaryDay(getPlanLogDateValue(), flippedIds, nextDone ? 1 : -1);
     if (nextDone && normalizeMealLabel(state.editingMealLabel) === mealLabel) {
       state.editingMealLabel = "";
       resetPlanDraft();
@@ -29031,6 +29206,7 @@ async function handleDocumentClick(event) {
     const addedIds = [];
     let blockedMeals = 0;
     const done = state.quickEntryEaten && isSelectedDayLoggable();
+    const quickLogDate = done ? getPlanLogDateValue() : "";
     rows.forEach((row) => {
       if (isPlanDayLocked() || (!done && isMealCompletedForWeekday(state.selectedWeekday, row.mealLabel))) {
         blockedMeals += 1;
@@ -29043,6 +29219,10 @@ async function handleDocumentClick(event) {
     state.quickEntryOpen = false;
     state.quickEntryText = "";
     state.quickEntryOverrides = {};
+    if (quickLogDate && quickLogDate < getTodayDateValue() && addedIds.length) {
+      adjustPastDiaryDay(quickLogDate, addedIds, 1);
+      persist();
+    }
     if (addedIds.length || coffeeCups) {
       const parts = [];
       if (addedIds.length) parts.push(`${addedIds.length} ${srPlural(addedIds.length, "stavka", "stavke", "stavki")}`);
@@ -29050,6 +29230,9 @@ async function handleDocumentClick(event) {
       queuePendingUndo(
         `${done || !addedIds.length ? "Zabeleženo" : "Dodato u plan"}: ${joinSerbianList(parts)}.${blockedMeals ? " Zatvoreni obroci su preskočeni." : ""}`,
         () => {
+          if (quickLogDate) {
+            adjustPastDiaryDay(quickLogDate, addedIds, -1);
+          }
           store.weeklyPlanEntries = store.weeklyPlanEntries.filter((entry) => !addedIds.includes(entry.id));
           if (coffeeCups && store.coffeeByDate) {
             const left = Math.max(0, (toNumber(store.coffeeByDate[coffeeDate]) || 0) - coffeeCups);
@@ -29279,6 +29462,12 @@ async function handleDocumentClick(event) {
     persist();
     render();
     showFeedbackToast({ title: "Dodato u tvoje namirnice", detail: `"${food.name}" (na 100 g) je sada u tvojoj bazi.` });
+    return;
+  }
+
+  if (action === "select-history-day") {
+    state.historyDay = String(actionTarget.dataset.date || "");
+    render();
     return;
   }
 

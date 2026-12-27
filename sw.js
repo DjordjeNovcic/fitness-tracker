@@ -1,4 +1,4 @@
-const CACHE_NAME = "fit-tracker-v452";
+const CACHE_NAME = "fit-tracker-v453";
 const ASSETS = [
   "./",
   "./index.html",

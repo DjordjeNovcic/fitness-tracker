@@ -346,6 +346,50 @@ async function checkActions() {
   await page.click('.group-seg-nav [data-tab="running"]');
   await page.waitForTimeout(500);
   if (!(await page.$('.group-seg-nav .is-active[data-tab="running"]'))) fail("Gornji tabovi", "dodir na „Trčanje“ ne menja tab");
+  // Dnevnik ishrane po datumu: čekiran obrok upisuje spisak pojedenog za taj
+  // dan, a detalji dana ga prikazuju. Odčekiranje vraća stanje.
+  await page.evaluate(() => (location.hash = "plan"));
+  await page.reload();
+  await page.waitForTimeout(2500);
+  const diary = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const read = () => {
+      for (const key of Object.keys(localStorage)) {
+        try {
+          const value = JSON.parse(localStorage.getItem(key));
+          if (value && value.history && value.meta && Array.isArray(value.weeklyPlanEntries)) return value;
+        } catch {}
+      }
+      return null;
+    };
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const box = document.querySelector('.app-main [data-action="toggle-plan-meal-done"]:not(:checked)');
+    if (!box) return { skipped: true };
+    const kcalBefore = read().history[today]?.kcal || 0;
+    const rowsBefore = (read().foodLog?.[today] || []).length;
+    const label = box.dataset.mealLabel;
+    box.click();
+    await wait(900);
+    const kcalAfter = read().history[today]?.kcal || 0;
+    const rows = read().foodLog?.[today] || [];
+    location.hash = "progress";
+    await wait(900);
+    document.querySelector(`.progress-history-section [data-date="${today}"]`)?.click();
+    await wait(500);
+    const detail = document.querySelector(".progress-history-section .history-day")?.textContent.replace(/\s+/g, " ") || "";
+    location.hash = "plan";
+    await wait(700);
+    document.querySelector(`.app-main [data-action="toggle-plan-meal-done"][data-meal-label="${label}"]`)?.click();
+    await wait(900);
+    return { kcalBefore, kcalAfter, rowsBefore, rows: rows.length, firstName: rows[rows.length - 1]?.n || "", detail, kcalRestored: read().history[today]?.kcal || 0, rowsRestored: (read().foodLog?.[today] || []).length };
+  });
+  if (!diary.skipped) {
+    if (!(diary.kcalAfter > diary.kcalBefore) || !(diary.rows > diary.rowsBefore)) fail("Dnevnik ishrane", `čekiran obrok nije upisan (${JSON.stringify({ ...diary, detail: undefined })})`);
+    if (diary.firstName && !diary.detail.includes(diary.firstName)) fail("Dnevnik ishrane", `detalji dana ne pokazuju „${diary.firstName}“`);
+    if (diary.kcalRestored !== diary.kcalBefore || diary.rowsRestored !== diary.rowsBefore) fail("Dnevnik ishrane", "odčekiranje ne vraća stanje dana");
+  }
+
   // Veći tekst (iOS veličina teksta do 130 %): ništa se ne odseca sa „…“ i
   // stranica se ne širi. Pregled jelovnika u zatvorenom obroku je namerno jedan red.
   for (const tab of ["plan", "training", "progress", "goals"]) {
