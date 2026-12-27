@@ -539,6 +539,77 @@ async function checkActions() {
   await page.waitForTimeout(300);
   if (!/Radnja nije uspela/.test(await page.evaluate(() => document.querySelector(".feedback-toast")?.textContent || ""))) fail("Zaštita od pada", "neuhvaćena greška u radnji ne daje obaveštenje");
 
+  // Trening u toku: početak, serija sa odmorom, sledeća vežba, smanjivanje,
+  // nastavak posle ponovnog učitavanja i rezime sa izmerenim trajanjem.
+  await page.evaluate(() => (location.hash = "training"));
+  await page.waitForTimeout(500);
+  const pickTrainingDay = async () => {
+    for (const weekday of ["Ponedeljak", "Utorak", "Sreda", "Cetvrtak", "Petak", "Subota", "Nedelja"]) {
+      if (await page.$('.app-main [data-action="wk-start"], .app-main [data-action="wk-resume"]')) return true;
+      await page.evaluate((day) => document.querySelector(`.app-main [data-action="select-weekday"][data-weekday="${day}"]`)?.click(), weekday);
+      await page.waitForTimeout(400);
+    }
+    return Boolean(await page.$('.app-main [data-action="wk-start"], .app-main [data-action="wk-resume"]'));
+  };
+  const tap = async (selector) => {
+    await page.evaluate((sel) => document.querySelector(sel)?.click(), selector);
+    await page.waitForTimeout(450);
+  };
+  if (!(await pickTrainingDay())) fail("Trening u toku", "nema dugmeta „Započni trening“");
+  else {
+    await tap('[data-action="wk-start"]');
+    if (!(await page.$(".wk-session .wk-sets"))) fail("Trening u toku", "ekran vežbe se ne otvara");
+    else {
+      const firstName = await page.$eval(".wk-name", (node) => node.textContent.trim());
+      await page.fill('.wk-sets [data-set-field="kg"][data-set-index="0"]', "42.5");
+      await page.fill('.wk-sets [data-set-field="reps"][data-set-index="0"]', "9");
+      await tap('.wk-sets [data-action="toggle-set-done"][data-set-index="0"]');
+      if (await page.$eval("[data-wk-rest]", (node) => node.hidden)) fail("Trening u toku", "odmor ne kreće posle čekirane serije");
+      await tap('[data-action="wk-rest-skip"]');
+      await tap(".wk-primary");
+      const secondName = await page.$eval(".wk-name", (node) => node.textContent.trim()).catch(() => "");
+      if (!secondName || secondName === firstName) fail("Trening u toku", "„Sačuvaj i dalje“ ne prelazi na sledeću vežbu");
+      const logged = await page.evaluate((name) => {
+        for (const key of Object.keys(localStorage)) {
+          try {
+            const value = JSON.parse(localStorage.getItem(key));
+            if (value && Array.isArray(value.trainingProgressLogs) && value.meta) return value.trainingProgressLogs.find((log) => log.exerciseName === name) || null;
+          } catch {}
+        }
+        return null;
+      }, firstName);
+      if (!logged || logged.weightKg !== 42.5 || logged.sets?.[0]?.reps !== 9) fail("Trening u toku", `serija nije upisana (${JSON.stringify(logged).slice(0, 160)})`);
+      await tap('[data-action="wk-minimize"]');
+      if (await page.$(".wk-session")) fail("Trening u toku", "ekran se ne smanjuje");
+      await page.reload();
+      await page.waitForTimeout(2500);
+      await page.evaluate(() => (location.hash = "training"));
+      await page.waitForTimeout(500);
+      if (!(await pickTrainingDay()) || !(await page.$('[data-action="wk-resume"]'))) fail("Trening u toku", "započet trening se ne vraća posle ponovnog učitavanja");
+      else {
+        await tap('[data-action="wk-resume"]');
+        const resumedName = await page.$eval(".wk-name", (node) => node.textContent.trim()).catch(() => "");
+        if (resumedName !== secondName) fail("Trening u toku", `nastavak nije na vežbi na kojoj je stao („${resumedName}“ umesto „${secondName}“)`);
+        await tap('[data-action="wk-finish"]');
+        const summary = await page.$eval(".wk-summary-body", (node) => node.textContent.replace(/\s+/g, " ")).catch(() => "");
+        if (!/Trening završen/.test(summary) || !/trajanje/.test(summary)) fail("Trening u toku", `rezime: ${summary.slice(0, 120)}`);
+        const entry = await page.evaluate(() => {
+          for (const key of Object.keys(localStorage)) {
+            try {
+              const value = JSON.parse(localStorage.getItem(key));
+              if (value && Array.isArray(value.workoutHistory) && value.meta) return value.workoutHistory.find((item) => item.durationSec >= 0 && "durationSec" in item) || null;
+            } catch {}
+          }
+          return null;
+        });
+        if (!entry || !(entry.done >= 1)) fail("Trening u toku", "završen trening nije u dnevniku sa trajanjem");
+        await tap('[data-action="wk-close-summary"]');
+        if (await page.$(".wk-session")) fail("Trening u toku", "rezime se ne zatvara");
+        if (await page.evaluate(() => localStorage.getItem("fit-workout-session-v1"))) fail("Trening u toku", "završena sesija je ostala sačuvana");
+      }
+    }
+  }
+
   // Dnevnik treninga: čekiran trening ostaje zapisan po datumu i preživi
   // ponedeljak, kad se čekiranja brišu.
   await page.evaluate(() => (location.hash = "training"));

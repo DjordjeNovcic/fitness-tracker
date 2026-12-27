@@ -690,6 +690,7 @@ const state = {
   workoutHistoryOpen: false,
   workoutHistoryAll: false,
   historyDay: "",
+  workout: null,
   trainingProgressPrefill: "",
   // Unos po serijama ispod vežbe: { key, templateId, exerciseId, sets: [{ kg, reps, done }] }.
   setLogger: null,
@@ -8743,7 +8744,8 @@ function buildSetLoggerDraft(template, exercise) {
 
 function renderSetLogger(template, exercise) {
   const logger = state.setLogger;
-  if (!logger || logger.key !== `${template.id}:${exercise.id}`) {
+  // Dok je otvoren „trening u toku“, serije se unose na njegovom ekranu.
+  if (!logger || logger.key !== `${template.id}:${exercise.id}` || state.workout?.open) {
     return "";
   }
   const range = parseRepRange(getExerciseDoseText(exercise));
@@ -8882,6 +8884,15 @@ function paintRestTimers() {
     }
     button.setAttribute("aria-label", isActive ? `Odmor, još ${formatRestClock(remaining)}` : `Pokreni odmor od ${idleClock}`);
   });
+  const sessionBar = document.querySelector("[data-wk-rest]");
+  if (sessionBar) {
+    const active = Boolean(restTimer) && remaining > 0;
+    sessionBar.hidden = !active;
+    const clock = sessionBar.querySelector(".wk-rest-clock");
+    if (clock && active) {
+      clock.textContent = formatRestClock(remaining);
+    }
+  }
 }
 
 function stopRestTimer() {
@@ -11483,6 +11494,7 @@ function isOverlayOpen() {
       state.muscleSheet ||
       state.mealPrepOpen ||
       state.exerciseSwap ||
+      (state.workout && state.workout.open) ||
       (state.recipeApplyDialog && state.recipeApplyDialog.favoriteId)
   );
 }
@@ -15779,7 +15791,11 @@ function renderTodayHub() {
         icon: "training",
         label: "Trening",
         title: templates.length ? templates.map((template) => template.name).join(" + ") : "Dan odmora",
-        sub: templates.length ? (trainingDone ? "urađeno" : `${exerciseDone}/${exerciseTotal} ${srPlural(exerciseTotal, "vežba", "vežbe", "vežbi")}`) : "nema treninga u planu",
+        sub: templates.length
+          ? trainingDone
+            ? "urađeno"
+            : `${exerciseDone}/${exerciseTotal} ${srPlural(exerciseTotal, "vežba", "vežbe", "vežbi")}${templates.some((template) => isWorkoutActiveFor(weekday, state.selectedWeekTrack, template.id)) ? " · u toku" : ""}`
+          : "nema treninga u planu",
         pct: exerciseTotal ? Math.round((exerciseDone / exerciseTotal) * 100) : 0,
         done: trainingDone,
       })}
@@ -17953,6 +17969,7 @@ function renderTrainingTab() {
                           ? `<p class="training-template-groups">${groupIds.map((id) => getExerciseGroupLabel(id)).join(" · ")}</p>`
                           : "";
                       })()}
+                      ${renderWorkoutStartButton(template, isTemplateDone)}
                       <div class="training-exercise-list">
                         ${template.exercises
                           .map(
@@ -22192,6 +22209,394 @@ function renderMeasurementDelta(delta, unit) {
   </span>`;
 }
 
+// Upis čekiranih serija jedne vežbe: red u trainingProgressLogs i čekirana
+// vežba. Koriste ga i upis ispod vežbe i režim „trening u toku“. Ne zove
+// persist(); vraća šta je upisano i da li je rekord.
+function saveExerciseSetLog(weekday, template, exercise, loggerSets, dateOverride = "") {
+  const sets = (Array.isArray(loggerSets) ? loggerSets : [])
+    .filter((set) => set.done && toNumber(set.kg) > 0 && toNumber(set.reps) > 0)
+    .map((set) => ({ kg: roundValue(toNumber(set.kg), 2), reps: Math.round(toNumber(set.reps)) }));
+  if (!template || !exercise || !sets.length) {
+    return null;
+  }
+  const exerciseName = String(exercise.name || "").trim();
+  const weightKg = Math.max(...sets.map((set) => set.kg));
+  const reps = sets.map((set) => set.reps).join(", ");
+  const topSet = sets.filter((set) => set.kg === weightKg).sort((a, b) => b.reps - a.reps)[0];
+  // Datum izabranog dana u ovoj nedelji, ali nikad u budućnosti.
+  const today = getTodayDateValue();
+  const dayDate = getCurrentWeekDateValue(weekday);
+  // „Trening u toku“ zna kada je trening zaista rađen, pa upisuje taj datum.
+  const date = dateOverride || (dayDate > today ? today : dayDate);
+  const exerciseKey = exerciseName.toLowerCase();
+  const previous = getExerciseRecords(store.trainingProgressLogs.filter((log) => String(log.exerciseName || "").trim().toLowerCase() === exerciseKey));
+  const oneRepMax = estimateOneRepMax(topSet.kg, String(topSet.reps));
+  const isHeaviest = Boolean(previous.heaviest) && weightKg > toNumber(previous.heaviest.weightKg);
+  const isBestOneRepMax = Boolean(oneRepMax && previous.bestOneRepMax) && oneRepMax > previous.bestOneRepMax.value + 0.05;
+  store.trainingProgressLogs.unshift({
+    id: uid("training-progress"),
+    date,
+    weekday,
+    exerciseName,
+    weightKg,
+    reps,
+    sets,
+    note: "",
+    createdAt: new Date().toISOString(),
+  });
+  if (!isTrainingExerciseCompleted(weekday, template.id, exercise.id)) {
+    toggleTrainingExerciseCompletion(weekday, template.id, exercise.id);
+  }
+  return {
+    exerciseName,
+    sets,
+    topSet,
+    oneRepMax,
+    isRecord: isHeaviest || isBestOneRepMax,
+    recordText: `${exerciseName}: ${formatDecimal(topSet.kg, 1)} kg × ${topSet.reps}${oneRepMax ? ` · 1RM ≈ ${formatDecimal(roundValue(oneRepMax, 0), 0)} kg` : ""}`,
+    volume: sets.reduce((sum, set) => sum + set.kg * set.reps, 0),
+  };
+}
+
+// ---- Trening u toku ----------------------------------------------------------
+// Jedan trening kao tok: vežba po vežba preko celog ekrana, serije popunjene
+// od prošlog puta, odmor kreće sam, a na kraju rezime sa izmerenim trajanjem.
+// Nacrt trenutne vežbe živi u state.setLogger, pa unos serija, čekiranje i
+// „+ Serija“ rade istim kodom kao upis ispod vežbe. Sesija se čuva u
+// localStorage, pa zatvorena aplikacija ne briše započet trening.
+const WORKOUT_SESSION_KEY = "fit-workout-session-v1";
+const WORKOUT_SESSION_MAX_MS = 8 * 60 * 60 * 1000;
+let workoutSessionLoadedFor = null;
+
+function saveWorkoutSession() {
+  try {
+    const session = state.workout;
+    if (session && !session.summary) {
+      const { open: _open, summary: _summary, ...rest } = session;
+      localStorage.setItem(WORKOUT_SESSION_KEY, JSON.stringify({ ...rest, uid: state.authUser?.uid || "" }));
+    } else {
+      localStorage.removeItem(WORKOUT_SESSION_KEY);
+    }
+  } catch (error) {
+    console.error("Workout session save failed", error);
+  }
+}
+
+// Započet trening posle ponovnog otvaranja aplikacije: vraća se smanjen,
+// sa dugmetom „Nastavi trening“.
+function ensureWorkoutSessionLoaded() {
+  const uidKey = state.authUser?.uid || "";
+  if (workoutSessionLoadedFor === uidKey) {
+    return;
+  }
+  workoutSessionLoadedFor = uidKey;
+  if (state.workout) {
+    return;
+  }
+  try {
+    const raw = JSON.parse(localStorage.getItem(WORKOUT_SESSION_KEY) || "null");
+    if (!raw || typeof raw !== "object") {
+      return;
+    }
+    const fresh = Date.now() - toNumber(raw.startedAt) < WORKOUT_SESSION_MAX_MS;
+    const sameWeek = raw.weekId === (store.meta?.weekId || getCurrentWeekId());
+    const template = getTrainingForDay(raw.weekday, normalizeWeekTrack(raw.weekTrack)).find((item) => item.id === raw.templateId);
+    if ((raw.uid || "") !== uidKey || !fresh || !sameWeek || !template) {
+      localStorage.removeItem(WORKOUT_SESSION_KEY);
+      return;
+    }
+    state.workout = {
+      weekday: raw.weekday,
+      weekTrack: normalizeWeekTrack(raw.weekTrack),
+      weekId: raw.weekId,
+      templateId: raw.templateId,
+      startedAt: toNumber(raw.startedAt),
+      index: Math.max(0, Math.round(toNumber(raw.index))),
+      drafts: raw.drafts && typeof raw.drafts === "object" ? raw.drafts : {},
+      savedSets: toNumber(raw.savedSets),
+      volume: toNumber(raw.volume),
+      records: Array.isArray(raw.records) ? raw.records : [],
+      open: false,
+      summary: null,
+    };
+  } catch (error) {
+    console.error("Workout session restore failed", error);
+  }
+}
+
+function getWorkoutContext() {
+  const session = state.workout;
+  if (!session) {
+    return null;
+  }
+  const template = getTrainingForDay(session.weekday, session.weekTrack).find((item) => item.id === session.templateId);
+  const exercises = Array.isArray(template?.exercises) ? template.exercises : [];
+  if (!template || !exercises.length) {
+    return null;
+  }
+  const index = Math.min(exercises.length - 1, Math.max(0, session.index));
+  return { session, template, exercises, index, exercise: exercises[index] };
+}
+
+function isWorkoutActiveFor(weekday, weekTrack, templateId) {
+  const session = state.workout;
+  return Boolean(session && !session.summary && session.weekday === weekday && session.weekTrack === weekTrack && session.templateId === templateId);
+}
+
+// Nacrt trenutne vežbe ide u sesiju pre nego što se pređe na drugu.
+function stashWorkoutDraft() {
+  const session = state.workout;
+  const logger = state.setLogger;
+  if (session && logger && logger.templateId === session.templateId) {
+    session.drafts[logger.exerciseId] = logger.sets.map((set) => ({ kg: set.kg, reps: set.reps, done: Boolean(set.done) }));
+  }
+}
+
+function openWorkoutExercise(index) {
+  const context = getWorkoutContext();
+  if (!context) {
+    state.workout = null;
+    state.setLogger = null;
+    saveWorkoutSession();
+    return;
+  }
+  const { session, template, exercises } = context;
+  stashWorkoutDraft();
+  session.index = Math.min(exercises.length - 1, Math.max(0, index));
+  const exercise = exercises[session.index];
+  const draft = Array.isArray(session.drafts[exercise.id]) ? session.drafts[exercise.id] : null;
+  state.setLogger = isTrainingExerciseCompleted(session.weekday, template.id, exercise.id)
+    ? null
+    : draft
+      ? { key: `${template.id}:${exercise.id}`, templateId: template.id, exerciseId: exercise.id, sets: draft.map((set) => ({ ...set })) }
+      : buildSetLoggerDraft(template, exercise);
+  saveWorkoutSession();
+}
+
+function formatWorkoutClock(startedAt) {
+  const seconds = Math.max(0, Math.floor((Date.now() - toNumber(startedAt)) / 1000));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}` : `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+// Sat treninga se osvežava sam, bez render(): piše pravo u element.
+window.setInterval(() => {
+  if (!state.workout || state.workout.summary) {
+    return;
+  }
+  document.querySelectorAll("[data-wk-clock]").forEach((node) => {
+    node.textContent = formatWorkoutClock(state.workout.startedAt);
+  });
+}, 1000);
+
+function finishWorkoutSession() {
+  const context = getWorkoutContext();
+  const session = state.workout;
+  if (!session) {
+    return;
+  }
+  stopRestTimer();
+  const durationSec = Math.max(0, Math.round((Date.now() - session.startedAt) / 1000));
+  let completed = 0;
+  let total = 0;
+  if (context) {
+    const completion = getTrainingTemplateCompletionCount(context.template, session.weekday);
+    completed = completion.completedCount;
+    total = completion.totalCount;
+    if (completed > 0) {
+      // Red u dnevniku treninga dobija izmereno trajanje.
+      recordWorkoutSnapshots();
+      const entry = getWorkoutHistory().find((item) => item && item.id === `${session.weekId}|${session.weekday}|${session.templateId}`);
+      if (entry) {
+        // Trening je rađen onog dana kad je započet, ne nužno na dan iz plana.
+        entry.date = getLocalDateInputValue(new Date(session.startedAt));
+        entry.durationSec = durationSec;
+        entry.startedAt = new Date(session.startedAt).toISOString();
+        entry.finishedAt = new Date().toISOString();
+      }
+    }
+  }
+  session.summary = {
+    name: context?.template.name || "Trening",
+    durationSec,
+    completed,
+    total,
+    sets: session.savedSets,
+    volume: session.volume,
+    records: session.records,
+  };
+  session.open = true;
+  state.setLogger = null;
+  saveWorkoutSession();
+  persist();
+  if (completed > 0) {
+    nativeHaptic("success");
+  }
+}
+
+function renderWorkoutStartButton(template, isTemplateDone) {
+  if (state.selectedWeekTrack !== getCurrentWeekTrack() || !template.exercises.length) {
+    return "";
+  }
+  if (isWorkoutActiveFor(state.selectedWeekday, state.selectedWeekTrack, template.id)) {
+    return `
+      <button class="solid-button wk-start is-running" type="button" data-action="wk-resume">
+        ${phIcon("timer", "bold")}<span>Nastavi trening</span><span class="wk-start-clock" data-wk-clock>${formatWorkoutClock(state.workout.startedAt)}</span>
+      </button>`;
+  }
+  if (isTemplateDone) {
+    return "";
+  }
+  return `
+      <button class="solid-button wk-start" type="button" data-action="wk-start" data-template-id="${template.id}">
+        ${phIcon("go", "bold")}<span>Započni trening</span>
+      </button>`;
+}
+
+function renderWorkoutSummary(summary) {
+  const minutes = Math.max(1, Math.round(summary.durationSec / 60));
+  const stats = [[`${minutes} min`, "trajanje"]];
+  if (summary.total) stats.push([`${summary.completed}/${summary.total}`, srPlural(summary.total, "vežba", "vežbe", "vežbi")]);
+  if (summary.sets) stats.push([String(summary.sets), srPlural(summary.sets, "serija", "serije", "serija")]);
+  if (summary.volume > 0) stats.push([`${Math.round(summary.volume).toLocaleString("sr-RS")} kg`, "ukupno podignuto"]);
+  return `
+    <div class="app-dialog-shell wk-shell">
+      <section class="wk-session wk-summary" role="dialog" aria-modal="true" aria-labelledby="wk-title">
+        <div class="wk-summary-body">
+          <span class="wk-summary-icon" aria-hidden="true">${phIcon(summary.completed ? "check" : "close", "bold")}</span>
+          <h2 id="wk-title">${summary.completed ? "Trening završen" : "Trening zatvoren"}</h2>
+          <p class="wk-summary-name">${escapeHtml(summary.name)}</p>
+          ${
+            summary.completed
+              ? `<div class="wk-summary-stats">${stats.map(([value, label]) => `<div><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`).join("")}</div>`
+              : `<p class="wk-summary-note">Nijedna vežba nije upisana, pa ništa nije zabeleženo.</p>`
+          }
+          ${
+            summary.records.length
+              ? `<div class="wk-summary-records"><h3>${phIcon("trophy", "fill")}<span>${summary.records.length === 1 ? "Novi rekord" : "Novi rekordi"}</span></h3><ul>${summary.records.map((text) => `<li>${escapeHtml(text)}</li>`).join("")}</ul></div>`
+              : ""
+          }
+        </div>
+        <div class="wk-foot">
+          <button class="solid-button wk-primary" type="button" data-action="wk-close-summary">Gotovo</button>
+        </div>
+      </section>
+    </div>`;
+}
+
+function renderWorkoutSessionDialog() {
+  const session = state.workout;
+  if (!session || !session.open) {
+    return "";
+  }
+  if (session.summary) {
+    return renderWorkoutSummary(session.summary);
+  }
+  const context = getWorkoutContext();
+  if (!context) {
+    return "";
+  }
+  const { template, exercises, index, exercise } = context;
+  const isDone = (item) => isTrainingExerciseCompleted(session.weekday, template.id, item.id);
+  const exerciseDone = isDone(exercise);
+  const logger = state.setLogger && state.setLogger.exerciseId === exercise.id ? state.setLogger : null;
+  const doneSets = logger ? logger.sets.filter((set) => set.done).length : 0;
+  const remainingAfter = exercises.filter((item, itemIndex) => itemIndex !== index && !isDone(item)).length;
+  const isLastOpen = remainingAfter === 0;
+  const range = parseRepRange(getExerciseDoseText(exercise));
+  const repsHint = range ? (range.min === range.max ? String(range.max) : `${range.min}-${range.max}`) : "pon.";
+  // Isti zapis doze kao u spisku vežbi („3-4 × 8-12“).
+  const doseText = (() => {
+    const name = String(exercise.name || "").trim();
+    const details = String(exercise.details || "").trim();
+    const rest = name && details.toLowerCase().startsWith(name.toLowerCase()) ? details.slice(name.length).trim() : details;
+    const match = rest.match(/^(\d+(?:\s*[-–]\s*\d+)?)\s*(?:x|×|serij\w*,?)\s*(\d+(?:\s*[-–]\s*\d+)?)\s*(s\b|sek\w*)?\s*(?:ponavlj\w*|pon\.?)?$/i);
+    if (match) return `${match[1].replace(/\s+/g, "")} × ${match[2].replace(/\s+/g, "")}${match[3] ? " s" : ""}`;
+    const dose = getExerciseDose(exercise);
+    return rest && rest !== name ? rest : formatExerciseDose(dose.sets, dose.reps);
+  })();
+  const last = getLatestExerciseLog(exercise.name);
+  const lastText = last
+    ? Array.isArray(last.sets) && last.sets.length
+      ? last.sets.map((set) => `${formatDecimal(toNumber(set.kg), 1)}×${set.reps}`).join(", ")
+      : `${formatDecimal(toNumber(last.weightKg), 1)} kg${last.reps ? ` × ${last.reps}` : ""}`
+    : "";
+  const restKey = `${template.id}:${exercise.id}`;
+  const restRemaining = restTimer ? Math.ceil((restTimer.endsAt - Date.now()) / 1000) : 0;
+  const primaryLabel = exerciseDone
+    ? isLastOpen
+      ? "Završi trening"
+      : "Dalje"
+    : doneSets
+      ? isLastOpen
+        ? "Sačuvaj i završi"
+        : "Sačuvaj i dalje"
+      : isLastOpen
+        ? "Urađeno, završi"
+        : "Urađeno bez kilaže";
+  return `
+    <div class="app-dialog-shell wk-shell">
+      <section class="wk-session" role="dialog" aria-modal="true" aria-labelledby="wk-title">
+        <header class="wk-head">
+          <button class="wk-icon-button" type="button" data-action="wk-minimize" aria-label="Smanji trening, nastavlja se u pozadini">${phIcon("down", "bold")}</button>
+          <div class="wk-head-copy">
+            <strong id="wk-title">${escapeHtml(template.name)}</strong>
+            <span class="wk-clock" data-wk-clock aria-label="Trajanje treninga">${formatWorkoutClock(session.startedAt)}</span>
+          </div>
+          <button class="wk-finish" type="button" data-action="wk-finish">Završi</button>
+        </header>
+        <div class="wk-progress" role="img" aria-label="Vežba ${index + 1} od ${exercises.length}">
+          ${exercises.map((item, itemIndex) => `<span class="${isDone(item) ? "is-done" : ""} ${itemIndex === index ? "is-current" : ""}"></span>`).join("")}
+        </div>
+        <div class="wk-body" data-keep-scroll="wk-body">
+          <p class="wk-step">Vežba ${index + 1} od ${exercises.length}${exerciseDone ? " · urađena" : ""}</p>
+          <h2 class="wk-name">${escapeHtml(exercise.name)}</h2>
+          <p class="wk-dose">${[doseText ? escapeHtml(doseText) : "", `odmor ${formatRestClock(getExerciseRestSeconds(exercise))}`].filter(Boolean).join(" · ")}</p>
+          ${renderExerciseProgression(exercise.name, exercise.details)}
+          ${lastText ? `<p class="wk-last">Prošli put: <strong>${escapeHtml(lastText)}</strong></p>` : ""}
+          ${
+            exerciseDone
+              ? `<p class="wk-done-note">${phIcon("check", "bold")}<span>Ova vežba je upisana.</span></p>`
+              : logger
+                ? `
+          <div class="wk-sets" role="group" aria-label="Serije: ${escapeHtml(exercise.name)}">
+            ${logger.sets
+              .map(
+                (set, setIndex) => `
+            <div class="set-row ${set.done ? "is-done" : ""}">
+              <span class="set-index" aria-hidden="true">${setIndex + 1}</span>
+              <label class="set-field">
+                <input type="number" inputmode="decimal" step="0.5" min="0" placeholder="—" value="${escapeHtml(set.kg)}" data-set-field="kg" data-set-index="${setIndex}" aria-label="Serija ${setIndex + 1}, kilaža" ${set.done ? "readonly" : ""} />
+                <span aria-hidden="true">kg</span>
+              </label>
+              <span class="set-times" aria-hidden="true">×</span>
+              <label class="set-field set-field--reps">
+                <input type="number" inputmode="numeric" step="1" min="0" placeholder="${repsHint}" value="${escapeHtml(set.reps)}" data-set-field="reps" data-set-index="${setIndex}" aria-label="Serija ${setIndex + 1}, ponavljanja" ${set.done ? "readonly" : ""} />
+              </label>
+              <button type="button" class="set-done" data-action="toggle-set-done" data-set-index="${setIndex}" aria-pressed="${set.done}" aria-label="Serija ${setIndex + 1} ${set.done ? "urađena, poništi" : "urađena"}">${phIcon("check", "bold")}</button>
+            </div>`
+              )
+              .join("")}
+            <button type="button" class="text-link-button wk-add-set" data-action="add-set">+ Serija</button>
+          </div>`
+                : ""
+          }
+        </div>
+        <div class="wk-rest" data-wk-rest ${restRemaining > 0 ? "" : "hidden"}>
+          <span class="wk-rest-copy">${renderRestIcon()}<span>Odmor</span><strong class="wk-rest-clock">${formatRestClock(restRemaining)}</strong></span>
+          <button type="button" class="wk-rest-button" data-action="wk-rest-add">+30 s</button>
+          <button type="button" class="wk-rest-button" data-action="wk-rest-skip">Preskoči</button>
+        </div>
+        <div class="wk-foot">
+          <button class="ghost-button wk-nav" type="button" data-action="wk-prev" aria-label="Prethodna vežba" ${index === 0 ? "disabled" : ""}>${phIcon("chevron-left", "bold")}</button>
+          ${exerciseDone || isLastOpen ? "" : `<button class="ghost-button wk-skip" type="button" data-action="wk-next" data-mode="skip">Preskoči</button>`}
+          <button class="solid-button wk-primary" type="button" data-action="wk-next" data-mode="done" data-rest-key-next="${restKey}">${primaryLabel}</button>
+        </div>
+      </section>
+    </div>`;
+}
+
 // ---- Dnevnik treninga ------------------------------------------------------
 // Čekirane vežbe žive po danu u nedelji i brišu se svakog ponedeljka
 // (ensureCurrentWeek), pa urađen trening ranije nije ostajao nigde zapisan.
@@ -22259,6 +22664,11 @@ function recordWorkoutSnapshots() {
 // Trajanje treninga: od prve do poslednje čekirane vežbe. Računa se samo kad
 // ima smisla (isti dan, 5 min do 3 h); trening čekiran odjednom nema trajanje.
 function getWorkoutEntryMinutes(entry) {
+  // Izmereno u režimu „trening u toku“.
+  const measured = toNumber(entry?.durationSec);
+  if (measured >= 60 && measured <= 6 * 3600) {
+    return Math.round(measured / 60);
+  }
   const start = Date.parse(entry?.startedAt || "");
   const end = Date.parse(entry?.finishedAt || "");
   if (!Number.isFinite(start) || !Number.isFinite(end)) {
@@ -22352,7 +22762,7 @@ function describeWorkoutDay(dayRecord) {
   const total = dayRecord.sessions.reduce((sum, entry) => sum + toNumber(entry.total), 0);
   if (total > 0) facts.push(`${done}/${total} ${srPlural(total, "vežba", "vežbe", "vežbi")}`);
   const minutes = dayRecord.sessions.reduce((sum, entry) => sum + getWorkoutEntryMinutes(entry), 0);
-  if (minutes > 0) facts.push(`oko ${minutes} min`);
+  if (minutes > 0) facts.push(`${dayRecord.sessions.every((entry) => toNumber(entry.durationSec) >= 60 || !getWorkoutEntryMinutes(entry)) ? "" : "oko "}${minutes} min`);
   if (dayRecord.sets > 0) facts.push(`${dayRecord.sets} ${srPlural(dayRecord.sets, "serija", "serije", "serija")}`);
   if (dayRecord.volume > 0) facts.push(`${Math.round(dayRecord.volume).toLocaleString("sr-RS")} kg`);
   const kcal = Math.max(0, ...dayRecord.sessions.map((entry) => toNumber(entry.kcal)));
@@ -24551,6 +24961,9 @@ function renderWithDayTransition(direction) {
 }
 
 function renderApp() {
+  if (state.authReady) {
+    ensureWorkoutSessionLoaded();
+  }
   if (!state.authReady) {
     document.body.classList.remove("plan-compact", "plan-scrolled");
     state.navMenuOpen = false;
@@ -24787,6 +25200,7 @@ function renderApp() {
       ${renderMuscleSheetDialog()}
       ${renderMealPrepDialog()}
       ${renderExerciseSwapDialog()}
+      ${renderWorkoutSessionDialog()}
       ${renderBreathDialog()}
       ${renderDeleteAccountDialog()}
       ${renderBarcodeScanner()}
@@ -26278,51 +26692,17 @@ async function handleDocumentClick(event) {
     const logger = state.setLogger;
     const template = getTrainingForDay(state.selectedWeekday).find((entry) => entry.id === logger?.templateId);
     const exercise = template?.exercises.find((entry) => entry.id === logger?.exerciseId);
-    const sets = (logger?.sets || [])
-      .filter((set) => set.done && toNumber(set.kg) > 0 && toNumber(set.reps) > 0)
-      .map((set) => ({ kg: roundValue(toNumber(set.kg), 2), reps: Math.round(toNumber(set.reps)) }));
-    if (!exercise || !sets.length) {
+    const saved = saveExerciseSetLog(state.selectedWeekday, template, exercise, logger?.sets);
+    if (!saved) {
       return;
-    }
-    const exerciseName = String(exercise.name || "").trim();
-    const weightKg = Math.max(...sets.map((set) => set.kg));
-    const reps = sets.map((set) => set.reps).join(", ");
-    const topSet = sets.filter((set) => set.kg === weightKg).sort((a, b) => b.reps - a.reps)[0];
-    // Datum izabranog dana u ovoj nedelji, ali nikad u budućnosti.
-    const today = getTodayDateValue();
-    const dayDate = getCurrentWeekDateValue(state.selectedWeekday);
-    const date = dayDate > today ? today : dayDate;
-    const exerciseKey = exerciseName.toLowerCase();
-    const previous = getExerciseRecords(store.trainingProgressLogs.filter((log) => String(log.exerciseName || "").trim().toLowerCase() === exerciseKey));
-    const oneRepMax = estimateOneRepMax(topSet.kg, String(topSet.reps));
-    const isHeaviest = Boolean(previous.heaviest) && weightKg > toNumber(previous.heaviest.weightKg);
-    const isBestOneRepMax = Boolean(oneRepMax && previous.bestOneRepMax) && oneRepMax > previous.bestOneRepMax.value + 0.05;
-    store.trainingProgressLogs.unshift({
-      id: uid("training-progress"),
-      date,
-      weekday: state.selectedWeekday,
-      exerciseName,
-      weightKg,
-      reps,
-      sets,
-      note: "",
-      createdAt: new Date().toISOString(),
-    });
-    if (!isTrainingExerciseCompleted(state.selectedWeekday, template.id, exercise.id)) {
-      toggleTrainingExerciseCompletion(state.selectedWeekday, template.id, exercise.id);
     }
     state.setLogger = null;
     persist();
     render();
     showFeedbackToast(
-      isHeaviest || isBestOneRepMax
-        ? {
-            title: "Novi rekord! 🏆",
-            detail: `${exerciseName}: ${formatDecimal(topSet.kg, 1)} kg × ${topSet.reps}${oneRepMax ? ` · 1RM ≈ ${formatDecimal(roundValue(oneRepMax, 0), 0)} kg` : ""}`,
-            tone: "success",
-            duration: 4000,
-          }
-        : { title: `${exerciseName} sačuvan`, detail: sets.map((set) => `${formatDecimal(set.kg, 1)}×${set.reps}`).join(", "), tone: "success", duration: 2600 }
+      saved.isRecord
+        ? { title: "Novi rekord! 🏆", detail: saved.recordText, tone: "success", duration: 4000 }
+        : { title: `${saved.exerciseName} sačuvan`, detail: saved.sets.map((set) => `${formatDecimal(set.kg, 1)}×${set.reps}`).join(", "), tone: "success", duration: 2600 }
     );
     return;
   }
@@ -29465,6 +29845,155 @@ async function handleDocumentClick(event) {
     return;
   }
 
+  if (action === "wk-start") {
+    const templateId = String(actionTarget.dataset.templateId || "");
+    const template = getTrainingForDay(state.selectedWeekday).find((entry) => entry.id === templateId);
+    if (!template || !template.exercises.length) {
+      return;
+    }
+    if (state.workout && !state.workout.summary) {
+      const running = getWorkoutContext();
+      const proceed = await confirmAction({
+        title: "Drugi trening je u toku",
+        message: `„${running?.template.name || "Trening"}“ će biti završen sa onim što je do sada upisano.`,
+        confirmLabel: "Završi i započni novi",
+      });
+      if (!proceed) {
+        return;
+      }
+      finishWorkoutSession();
+    }
+    state.workout = {
+      weekday: state.selectedWeekday,
+      weekTrack: state.selectedWeekTrack,
+      weekId: store.meta?.weekId || getCurrentWeekId(),
+      templateId,
+      startedAt: Date.now(),
+      index: 0,
+      drafts: {},
+      savedSets: 0,
+      volume: 0,
+      records: [],
+      open: true,
+      summary: null,
+    };
+    state.setLogger = null;
+    const firstOpen = template.exercises.findIndex((exercise) => !isTrainingExerciseCompleted(state.selectedWeekday, templateId, exercise.id));
+    openWorkoutExercise(Math.max(0, firstOpen));
+    render();
+    return;
+  }
+
+  if (action === "wk-resume") {
+    const session = state.workout;
+    if (!session) {
+      return;
+    }
+    state.selectedWeekday = session.weekday;
+    state.selectedWeekTrack = session.weekTrack;
+    session.open = true;
+    state.setLogger = null;
+    openWorkoutExercise(session.index);
+    render();
+    return;
+  }
+
+  if (action === "wk-minimize") {
+    if (state.workout) {
+      stashWorkoutDraft();
+      state.workout.open = false;
+      state.setLogger = null;
+      saveWorkoutSession();
+    }
+    render();
+    return;
+  }
+
+  if (action === "wk-prev") {
+    const context = getWorkoutContext();
+    if (context && context.index > 0) {
+      openWorkoutExercise(context.index - 1);
+      render();
+    }
+    return;
+  }
+
+  if (action === "wk-next" || action === "wk-finish") {
+    const context = getWorkoutContext();
+    if (!context) {
+      state.workout = null;
+      render();
+      return;
+    }
+    const { session, template, exercises, index, exercise } = context;
+    const skip = action === "wk-next" && actionTarget.dataset.mode === "skip";
+    const wasDone = isTrainingExerciseCompleted(session.weekday, template.id, exercise.id);
+    let credited = false;
+    if (!wasDone && !skip) {
+      // Čekirane serije se upisuju i kad se trening završava pre kraja.
+      const saved =
+        state.setLogger?.exerciseId === exercise.id
+          ? saveExerciseSetLog(session.weekday, template, exercise, state.setLogger.sets, getLocalDateInputValue(new Date(session.startedAt)))
+          : null;
+      if (saved) {
+        session.savedSets += saved.sets.length;
+        session.volume += saved.volume;
+        if (saved.isRecord) {
+          session.records.push(saved.recordText);
+        }
+        credited = true;
+      } else if (action === "wk-next") {
+        // Vežba bez kilaže (sklekovi, plank): samo se označava kao urađena.
+        toggleTrainingExerciseCompletion(session.weekday, template.id, exercise.id);
+        credited = true;
+      }
+      if (credited) {
+        delete session.drafts[exercise.id];
+        state.setLogger = null;
+      }
+    }
+    const isOpen = (item) => !isTrainingExerciseCompleted(session.weekday, template.id, item.id);
+    const nextIndex = (() => {
+      const after = exercises.findIndex((item, itemIndex) => itemIndex > index && isOpen(item));
+      if (after >= 0) return after;
+      // Preskočene vežbe se nude ponovo na kraju, osim one sa koje se upravo odlazi.
+      return exercises.findIndex((item, itemIndex) => itemIndex !== index && isOpen(item));
+    })();
+    if (action === "wk-finish" || nextIndex < 0) {
+      finishWorkoutSession();
+      render();
+      return;
+    }
+    persist();
+    if (credited) {
+      startRestTimer(`${template.id}:${exercises[nextIndex].id}`, getExerciseRestSeconds(exercise));
+    }
+    openWorkoutExercise(nextIndex);
+    render();
+    return;
+  }
+
+  if (action === "wk-close-summary") {
+    state.workout = null;
+    state.setLogger = null;
+    saveWorkoutSession();
+    render();
+    return;
+  }
+
+  if (action === "wk-rest-add") {
+    if (restTimer) {
+      const remaining = Math.max(0, Math.ceil((restTimer.endsAt - Date.now()) / 1000)) + 30;
+      startRestTimer(restTimer.key, remaining);
+    }
+    return;
+  }
+
+  if (action === "wk-rest-skip") {
+    stopRestTimer();
+    return;
+  }
+
   if (action === "select-history-day") {
     state.historyDay = String(actionTarget.dataset.date || "");
     render();
@@ -31619,7 +32148,9 @@ function getOpenDialogElement() {
               ? ".training-plans-dialog"
               : state.exerciseSwap
                 ? ".exercise-swap-dialog"
-                : "";
+                : state.workout?.open
+                  ? ".wk-session"
+                  : "";
   return selector ? document.querySelector(selector) : null;
 }
 
@@ -31744,6 +32275,8 @@ document.addEventListener("keydown", (event) => {
           ? '[data-action="close-prep-sheet"]'
         : state.exerciseSwap
           ? '[data-action="close-exercise-swap"]'
+        : state.workout?.open
+          ? '[data-action="wk-minimize"], [data-action="wk-close-summary"]'
         : state.navMenuOpen
           ? '[data-action="close-nav-menu"]'
           : null;

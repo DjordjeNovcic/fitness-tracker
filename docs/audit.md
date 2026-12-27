@@ -207,3 +207,23 @@ mršavljenje i masu, donju granicu (cilj ne ide ispod BMR), raspodelu makroa
 (uključujući slučaj velike telesne mase, gde makroi ne smeju da premaše cilj
 i UH ostaje bar 20 %), preporuku vode, obračun namirnice na 100 g i po komadu,
 zbir dana, procenu 1RM i skaliranje teksta.
+
+## 12. Trening u toku (urađeno)
+
+- Dugme „Započni trening“ na kartici treninga otvara ekran jedne vežbe: naziv,
+  doza i odmor, predlog za kilažu, „Prošli put“, redovi serija (kg × ponavljanja).
+- Čekirana serija pokreće odmor; traka odmora ima „+30 s“ i „Preskoči“. Odmor
+  kreće i pri prelasku na sledeću vežbu.
+- „Sačuvaj i dalje“ upisuje serije i prelazi na sledeću neurađenu vežbu. Vežba
+  bez kilaže se označava sa „Urađeno bez kilaže“; „Preskoči“ je vraća na kraj.
+- Ekran može da se smanji; trening teče dalje („Nastavi trening“ sa satom na
+  kartici, „u toku“ na pločici na Danas). Započet trening se čuva na uređaju i
+  vraća se posle zatvaranja aplikacije, do 8 sati.
+- Na kraju rezime: izmereno trajanje, vežbe, serije, ukupno podignuto i novi
+  rekordi. Trajanje i stvarni datum treninga ulaze u Istoriju treninga.
+- Stari način (čekiranje sa spiska i „Kilaža“ ispod vežbe) radi kao i do sada;
+  oba koriste isti kod za upis serija.
+
+Provera: ceo tok u pregledaču (obe teme, 130 % teksta, široki ekran) i u testu.
+Nije provereno na telefonu: tastatura preko polja serija i tajmer odmora na
+zaključanom ekranu pokrenut iz ovog režima (koristi isti poziv kao i do sada).
