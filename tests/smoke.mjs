@@ -238,20 +238,49 @@ async function checkActions() {
       if (await page.$(".training-exercise-row")) break;
     }
   }
-  await page.click(".training-exercise-row .training-rest:not(.training-swap)");
+  // Red vežbe je naziv i doza; dodir otvara ekran vežbe sa odmorom, zamenom i serijama.
+  const rowControls = await page.$$eval(".training-exercise-row >> nth=0 >> button", (nodes) => nodes.length).catch(() => -1);
+  if (rowControls !== 1) fail("Trening", `red vežbe ima ${rowControls} dugmadi umesto jednog`);
+  await page.click(".training-exercise-row .training-exercise-open");
   await page.waitForTimeout(400);
-  if (!(await page.$(".training-rest.is-running"))) fail("Trening", "tajmer odmora ne kreće");
-  // Serije: otvori unos ispod vežbe, čekiraj seriju, sačuvaj → vežba odrađena.
-  await page.click("[data-action='open-set-logger'] >> nth=0");
+  if (!(await page.$(".wk-session .wk-sets"))) fail("Trening", "dodir na vežbu ne otvara ekran vežbe");
+  // Razgledanje ne pokreće trening: zatvoren ekran ne ostavlja „trening u toku“.
+  if (await page.$(".wk-session [data-wk-clock]")) fail("Trening", "sat treninga kreće pre prve radnje");
+  await page.click("[data-action='wk-minimize']");
   await page.waitForTimeout(300);
-  await page.fill("[data-set-field='kg'][data-set-index='0']", "60");
-  await page.fill("[data-set-field='reps'][data-set-index='0']", "8");
-  await page.click("[data-action='toggle-set-done'][data-set-index='0']");
+  if ((await page.$(".wk-session")) || (await page.$("[data-action='wk-resume']"))) fail("Trening", "zatvorena vežba je ostavila trening u toku");
+  await page.click(".training-exercise-row .training-exercise-open");
+  await page.waitForTimeout(400);
+  await page.click("[data-action='wk-rest-start']");
+  await page.waitForTimeout(400);
+  if (await page.$eval("[data-wk-rest]", (node) => node.hidden).catch(() => true)) fail("Trening", "tajmer odmora ne kreće");
+  await page.click("[data-action='wk-rest-skip']");
+  // Zamena vežbe se otvara iznad ekrana vežbe i zatvara nazad na njega.
+  await page.click(".wk-session [data-action='open-exercise-swap']");
+  await page.waitForTimeout(400);
+  const swapOnTop = await page.evaluate(() => {
+    const dialog = document.querySelector(".exercise-swap-dialog");
+    if (!dialog) return false;
+    const rect = dialog.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 24);
+    return Boolean(hit && dialog.contains(hit));
+  });
+  if (!swapOnTop) fail("Trening", "zamena vežbe nije iznad ekrana vežbe");
+  await page.click("[data-action='close-exercise-swap'] >> nth=-1");
+  await page.waitForTimeout(300);
+  // Serije: čekiraj seriju, sačuvaj → vežba odrađena.
+  await page.fill(".wk-sets [data-set-field='kg'][data-set-index='0']", "60");
+  await page.fill(".wk-sets [data-set-field='reps'][data-set-index='0']", "8");
+  await page.click(".wk-sets [data-action='toggle-set-done'][data-set-index='0']");
   await page.waitForTimeout(200);
-  await page.click("[data-action='save-set-log']");
+  await page.click(".wk-primary");
+  await page.waitForTimeout(400);
+  await page.click("[data-action='wk-finish']");
+  await page.waitForTimeout(400);
+  await page.click("[data-action='wk-close-summary']");
   await page.waitForTimeout(400);
   const setSaved = await page.evaluate(() => ({
-    open: Boolean(document.querySelector(".set-logger")),
+    open: Boolean(document.querySelector(".wk-session")),
     checked: Boolean(document.querySelector(".training-exercise-row .routine-checkbox")?.checked),
   }));
   if (setSaved.open || !setSaved.checked) fail("Trening", "unos serija se nije sačuvao");
@@ -310,8 +339,19 @@ async function checkActions() {
   if (planBefore !== planAfter) fail("Priprema hrane", "plan obroka se promenio posle pripreme");
 
   // Profil: redovi su sklopljeni, otvara se jedan po jedan, a radnje su unutra.
+  // Profil je svoj ekran: naslov „Profil“, podtabovi samo Nalog i Obaveštenja,
+  // a Ciljevi imaju samo Cilj i Nedeljno.
   await page.evaluate(() => (location.hash = "goals"));
   await page.waitForTimeout(500);
+  const goalsNav = await page.$$eval(".app-main .sub-tabs [data-action='set-goals-view']", (nodes) => nodes.map((node) => node.dataset.view).join(","));
+  if (goalsNav !== "cilj,nedeljno") fail("Profil", `podtabovi Ciljeva su „${goalsNav}“`);
+  await page.evaluate(() => (location.hash = "profile"));
+  await page.waitForTimeout(500);
+  const profileScreen = await page.evaluate(() => ({
+    title: document.querySelector(".workspace-header h1")?.textContent.trim(),
+    nav: [...document.querySelectorAll(".app-main .sub-tabs [data-action='set-goals-view']")].map((node) => node.dataset.view).join(","),
+  }));
+  if (profileScreen.title !== "Profil" || profileScreen.nav !== "nalog,obavestenja") fail("Profil", `naslov „${profileScreen.title}“, podtabovi „${profileScreen.nav}“`);
   await page.click('[data-action="set-goals-view"][data-view="nalog"]');
   await page.waitForTimeout(400);
   if (await page.$('[data-action="export-data"]')) fail("Profil", "redovi nisu sklopljeni na početku");
@@ -376,6 +416,9 @@ async function checkActions() {
     const rows = read().foodLog?.[today] || [];
     location.hash = "progress";
     await wait(900);
+    // Dnevnik je u detaljima kartice „Ishrana i navike“.
+    document.querySelector('[data-action="open-progress-detail"][data-detail="ishrana"]')?.click();
+    await wait(600);
     document.querySelector(`.progress-history-section [data-date="${today}"]`)?.click();
     await wait(500);
     const detail = document.querySelector(".progress-history-section .history-day")?.textContent.replace(/\s+/g, " ") || "";
@@ -391,8 +434,61 @@ async function checkActions() {
     if (diary.kcalRestored !== diary.kcalBefore || diary.rowsRestored !== diary.rowsBefore) fail("Dnevnik ishrane", "odčekiranje ne vraća stanje dana");
   }
 
+  // Danas, „Aktivnost i telo“: kalorije treninga i težina su pločice, obe u
+  // kadru bez listanja u stranu; unos težine se otvara u samoj pločici.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => (location.hash = "plan"));
+  await page.reload();
+  await page.waitForTimeout(2500);
+  const pair = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll(".today-pair > .today-tile")];
+    return {
+      keys: tiles.map((tile) => (tile.className.match(/today-tile--(\w+)/) || [])[1]).join(","),
+      inView: tiles.every((tile) => { const rect = tile.getBoundingClientRect(); return rect.left >= 0 && rect.right <= window.innerWidth + 1; }),
+      rows: document.querySelectorAll(".today-rows, .today-row").length,
+    };
+  });
+  if (pair.keys !== "burn,weight" || !pair.inView || pair.rows) fail("Danas", `kalorije treninga i težina nisu par pločica (${JSON.stringify(pair)})`);
+  await page.evaluate(() => document.querySelector('.today-pair [data-action="toggle-quick-weight"]')?.click());
+  await page.waitForTimeout(400);
+  if (!(await page.$(".today-tile--weight #quick-weight"))) fail("Danas", "unos težine se ne otvara u pločici");
+  await page.evaluate(() => document.querySelector('.today-pair [data-action="toggle-quick-weight"]')?.click());
+  await page.waitForTimeout(300);
+  // Ikone umesto emodžija na glavnim ekranima.
+  for (const tab of ["plan", "training", "progress", "goals", "groups"]) {
+    await page.evaluate((t) => (location.hash = t), tab);
+    await page.waitForTimeout(500);
+    const emoji = await page.evaluate(() => (document.querySelector(".app-main")?.innerText.match(/[\u{1F300}-\u{1FAFF}]/u) || [])[0] || "");
+    if (emoji) fail("Ikone", `${tab}: emodži „${emoji}“ u tekstu`);
+  }
+
+  // Napredak → Pregled: tri kartice staju u jedan ekran, svaka vodi u svoje
+  // detalje, a „Pregled“ vraća nazad.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => (location.hash = "progress"));
+  await page.waitForTimeout(600);
+  if (await page.$(".pov-back")) {
+    await page.click(".pov-back");
+    await page.waitForTimeout(400);
+  }
+  const overview = await page.evaluate(() => ({
+    cards: [...document.querySelectorAll(".pov-card")].map((card) => card.dataset.detail).join(","),
+    height: document.documentElement.scrollHeight,
+    screen: window.innerHeight,
+  }));
+  if (overview.cards !== "telo,trening,ishrana") fail("Napredak", `kartice Pregleda su „${overview.cards}“`);
+  if (overview.height > overview.screen * 1.3) fail("Napredak", `Pregled je dug ${overview.height}px (ekran ${overview.screen}px)`);
+  for (const [detail, marker] of [["telo", ".wchart, .progress-overview-section"], ["trening", ".wkh-card"], ["ishrana", ".progress-history-section, .weekly-report-section"]]) {
+    await page.click(`.pov-card[data-detail="${detail}"]`);
+    await page.waitForTimeout(400);
+    if (!(await page.$(`.pov-detail--${detail}`)) || !(await page.$(marker))) fail("Napredak", `kartica „${detail}“ ne otvara detalje`);
+    await page.click(".pov-back");
+    await page.waitForTimeout(400);
+    if (!(await page.$(".pov-card"))) fail("Napredak", `„Pregled“ iz detalja „${detail}“ ne vraća na kartice`);
+  }
+
   // Veći tekst (iOS veličina teksta do 130 %): ništa se ne odseca sa „…“ i
-  // stranica se ne širi. Pregled jelovnika u zatvorenom obroku je namerno jedan red.
+  // stranica se ne širi.
   for (const tab of ["plan", "training", "progress", "goals"]) {
     await page.evaluate((t) => {
       document.documentElement.style.fontSize = "130%";
@@ -405,7 +501,7 @@ async function checkActions() {
         .filter((el) => {
           const style = getComputedStyle(el);
           const rect = el.getBoundingClientRect();
-          return style.textOverflow === "ellipsis" && rect.width > 0 && rect.height > 0 && el.scrollWidth > el.clientWidth + 1 && !el.classList.contains("meal-head-items");
+          return style.textOverflow === "ellipsis" && rect.width > 0 && rect.height > 0 && el.scrollWidth > el.clientWidth + 1;
         })
         .map((el) => el.textContent.trim().slice(0, 30))
         .slice(0, 3),
@@ -732,7 +828,7 @@ async function checkNative() {
       },
     };
   });
-  await page.goto(`${base}#goals`);
+  await page.goto(`${base}#profile`);
   await page.waitForTimeout(1500);
   const boot = await page.evaluate(() => ({
     native: document.documentElement.classList.contains("is-native-ios"),
@@ -803,7 +899,7 @@ async function checkNative() {
   if (!/5[,.]23 km|5[,.]2 km/.test(running)) fail(label, "trčanje iz Zdravlja nije upisano");
   if (!/Trčanja sa sata stižu sama/.test(running)) fail(label, "nema napomene o trčanju iz Zdravlja");
   // Voda: podsetnici sa dugmetom „+250 ml“ i registrovane radnje.
-  await page.evaluate(() => (location.hash = "goals"));
+  await page.evaluate(() => (location.hash = "profile"));
   await page.waitForTimeout(400);
   const notifyView = page.locator('[data-action="set-goals-view"][data-view="obavestenja"]');
   if (await notifyView.count()) await notifyView.click();

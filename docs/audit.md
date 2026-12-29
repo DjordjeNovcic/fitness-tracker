@@ -221,9 +221,40 @@ zbir dana, procenu 1RM i skaliranje teksta.
   vraća se posle zatvaranja aplikacije, do 8 sati.
 - Na kraju rezime: izmereno trajanje, vežbe, serije, ukupno podignuto i novi
   rekordi. Trajanje i stvarni datum treninga ulaze u Istoriju treninga.
-- Stari način (čekiranje sa spiska i „Kilaža“ ispod vežbe) radi kao i do sada;
-  oba koriste isti kod za upis serija.
+- Čekiranje sa spiska radi kao i do sada. Unos „Kilaža“ ispod vežbe je u
+  koraku 13 zamenjen ekranom vežbe (isti kod za upis serija).
 
 Provera: ceo tok u pregledaču (obe teme, 130 % teksta, široki ekran) i u testu.
 Nije provereno na telefonu: tastatura preko polja serija i tajmer odmora na
 zaključanom ekranu pokrenut iz ovog režima (koristi isti poziv kao i do sada).
+
+## 13. Sedam UI/UX dorada (urađeno)
+
+1. **Red vežbe** je naziv i doza; ceo red otvara ekran vežbe. Odmor, zamena i
+   unos serija su tamo (dugmad „Odmor“ i „Zameni“ ispod doze). Kružić za
+   čekiranje ostaje u redu. Vežba otvorena sa spiska ne pokreće sat: trening
+   kreće prvom čekiranom serijom, urađenom vežbom ili pokrenutim odmorom, a
+   zatvoren ekran bez radnje ne ostavlja „trening u toku“. Pod „Sledeća“ red
+   ima samo zamenu, jer se trening sledeće nedelje ne može raditi.
+   Uklonjeno: unos serija ispod vežbe u spisku (isto se radi na ekranu vežbe).
+2. **Zatvoren obrok** prelama spisak namirnica u nov red; posle tri naziva
+   piše „još N“. Ništa se ne odseca sa „…“.
+3. **Napredak → Pregled** su tri kartice (Telo, Trening, Ishrana i navike) sa
+   po jednim glavnim brojem i malim grafikom; staje u jedan ekran. Dodir
+   otvara detalje te oblasti sa istim karticama kao ranije, „Pregled“ vraća.
+   Brojevi na karticama dolaze iz istih funkcija kao detalji.
+4. **Profil** je svoj ekran: naslov „Profil“, podtabovi Nalog i Obaveštenja,
+   adresa `#profile`. Ciljevi imaju samo Cilj i Nedeljno.
+5. **Treninzi**: stubići samo za nedelje otkad ima zapisa, prosek se računa
+   preko tih nedelja, pasus objašnjenja je uklonjen.
+6. **Ikone umesto emodžija**: niz dana, rekord, cilj na grafiku, zaključan dan,
+   kafa u brzom unosu, mesta u grupi (broj u zlatnom, srebrnom, bronzanom krugu).
+7. **Danas, „Aktivnost i telo“**: kalorije treninga i težina su pločice kao voda
+   i koraci, u paru ispod reda koji se lista, pa su obe uvek u kadru.
+
+Provera: testovi (red vežbe, ekran vežbe, zamena iznad ekrana, Pregled i
+detalji, Profil, par pločica, bez emodžija), prelivanje u obe teme i na novom
+nalogu, tekst na 130 % i 150 %, široki ekran. Rang lista grupe je proverena na
+ubačenim primerima redova, jer demo nalog nema grupu.
+Nije provereno na telefonu: dodir na red vežbe i da li tastatura ostaje
+zatvorena kad se ekran vežbe otvori (polja serija više ne traže fokus sama).

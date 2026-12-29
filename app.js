@@ -356,6 +356,14 @@ const NAV_GROUPS = [
 // odgovara na „da li ovo radi?“, a bio je sakriven iza „Više“.
 const PRIMARY_GROUPS = ["plan", "food", "training", "progress"];
 
+// „Profil“ (Nalog i Obaveštenja) deli rutu sa Ciljevima, ali je svoj ekran:
+// ima svoj naslov, svoje podtabove, svoj red u meniju i adresu #profile.
+const PROFILE_VIEWS = ["nalog", "obavestenja"];
+
+function isProfileView() {
+  return state.activeTab === "goals" && PROFILE_VIEWS.includes(state.goalsView);
+}
+
 function getNavGroupForTab(tabId) {
   return NAV_GROUPS.find((group) => group.tabs.includes(tabId)) || NAV_GROUPS[0];
 }
@@ -418,9 +426,9 @@ function renderMoreSheet() {
     label: group.label,
     icon: group.icon,
     // „Moj profil“ je podekran Ciljeva: kad je on otvoren, označen je on, ne Ciljevi.
-    isActive: activeGroup.id === group.id && !(group.id === getNavGroupForTab("goals").id && state.goalsView === "nalog"),
+    isActive: activeGroup.id === group.id && !(group.id === getNavGroupForTab("goals").id && isProfileView()),
   }));
-  const isProfileOpen = state.activeTab === "goals" && state.goalsView === "nalog";
+  const isProfileOpen = isProfileView();
   const userEmail = String(state.authUser?.email || "").trim();
   const isDemo = isDemoAccount();
   const profileName = String(store.profile?.name || "").trim();
@@ -800,7 +808,8 @@ const state = {
   progressCompareRightId: "",
   insightsPeriod: 30,
   progressView: "pregled",
-  goalsView: "cilj",
+  progressDetail: "",
+  goalsView: window.location.hash === "#profile" ? "nalog" : "cilj",
   pendingUndo: null,
   editingFoodId: "",
   nutritionEditingFoodId: "",
@@ -4347,7 +4356,22 @@ function getTodayWeekday() {
 
 function getInitialTab() {
   const hash = window.location.hash.replace("#", "");
+  if (hash === "profile") {
+    return "goals";
+  }
   return ALL_TABS.some((tab) => tab.id === hash) ? hash : "plan";
+}
+
+// #profile i #goals su isti tab; adresa odlučuje koji se od dva ekrana vidi.
+function syncGoalsViewFromHash() {
+  const hash = window.location.hash.replace("#", "");
+  const before = state.goalsView;
+  if (hash === "profile" && !PROFILE_VIEWS.includes(state.goalsView)) {
+    state.goalsView = "nalog";
+  } else if (hash === "goals" && PROFILE_VIEWS.includes(state.goalsView)) {
+    state.goalsView = "cilj";
+  }
+  return before !== state.goalsView;
 }
 
 function toNumber(value) {
@@ -8742,52 +8766,6 @@ function buildSetLoggerDraft(template, exercise) {
   return { key: `${template.id}:${exercise.id}`, templateId: template.id, exerciseId: exercise.id, sets };
 }
 
-function renderSetLogger(template, exercise) {
-  const logger = state.setLogger;
-  // Dok je otvoren „trening u toku“, serije se unose na njegovom ekranu.
-  if (!logger || logger.key !== `${template.id}:${exercise.id}` || state.workout?.open) {
-    return "";
-  }
-  const range = parseRepRange(getExerciseDoseText(exercise));
-  const repsHint = range ? (range.min === range.max ? String(range.max) : `${range.min}-${range.max}`) : "pon.";
-  const last = getLatestExerciseLog(exercise.name);
-  const lastText = last
-    ? Array.isArray(last.sets) && last.sets.length
-      ? last.sets.map((set) => `${formatDecimal(toNumber(set.kg), 1)}×${set.reps}`).join(", ")
-      : `${formatDecimal(toNumber(last.weightKg), 1)} kg${last.reps ? ` × ${escapeHtml(last.reps)}` : ""}`
-    : "";
-  const doneCount = logger.sets.filter((set) => set.done).length;
-  return `
-    <div class="set-logger" role="group" aria-label="Serije: ${escapeHtml(exercise.name)}">
-      ${lastText ? `<p class="set-logger-last">Prošli put: ${lastText}</p>` : ""}
-      <div class="set-logger-rows">
-        ${logger.sets
-          .map(
-            (set, index) => `
-          <div class="set-row ${set.done ? "is-done" : ""}">
-            <span class="set-index" aria-hidden="true">${index + 1}</span>
-            <label class="set-field">
-              <input type="number" inputmode="decimal" step="0.5" min="0" placeholder="—" value="${escapeHtml(set.kg)}" data-set-field="kg" data-set-index="${index}" aria-label="Serija ${index + 1}, kilaža" />
-              <span aria-hidden="true">kg</span>
-            </label>
-            <span class="set-times" aria-hidden="true">×</span>
-            <label class="set-field set-field--reps">
-              <input type="number" inputmode="numeric" step="1" min="0" placeholder="${repsHint}" value="${escapeHtml(set.reps)}" data-set-field="reps" data-set-index="${index}" aria-label="Serija ${index + 1}, ponavljanja" />
-            </label>
-            <button type="button" class="set-done" data-action="toggle-set-done" data-set-index="${index}" aria-pressed="${set.done}" aria-label="Serija ${index + 1} ${set.done ? "urađena, poništi" : "urađena"}">${renderActionIcon("apply")}</button>
-          </div>`
-          )
-          .join("")}
-      </div>
-      <div class="set-logger-actions">
-        <button type="button" class="text-link-button" data-action="add-set">+ Serija</button>
-        <span class="set-logger-spacer"></span>
-        <button type="button" class="ghost-button" data-action="close-set-logger">Otkaži</button>
-        <button type="button" class="solid-button" data-action="save-set-log" ${doneCount ? "" : "disabled"}>${doneCount ? `Sačuvaj ${doneCount} ${srPlural(doneCount, "seriju", "serije", "serija")}` : "Čekiraj seriju"}</button>
-      </div>
-    </div>`;
-}
-
 // Big compound lifts move in 5 kg steps, everything else in 2.5 kg.
 const BIG_LIFT_PATTERN = /(cucanj|celni cucanj|mrtvo|potisak nogama|leg press|hip thrust|zgib sa tegom|veslanje sa sipkom)/;
 
@@ -8884,6 +8862,13 @@ function paintRestTimers() {
     }
     button.setAttribute("aria-label", isActive ? `Odmor, još ${formatRestClock(remaining)}` : `Pokreni odmor od ${idleClock}`);
   });
+  const mini = document.querySelector("[data-wk-rest-mini]");
+  if (mini) {
+    mini.hidden = !(restTimer && remaining > 0);
+    if (!mini.hidden) {
+      mini.textContent = `odmor ${formatRestClock(remaining)}`;
+    }
+  }
   const sessionBar = document.querySelector("[data-wk-rest]");
   if (sessionBar) {
     const active = Boolean(restTimer) && remaining > 0;
@@ -11260,9 +11245,10 @@ function renderMacroSplitBar(protein, carbs, fat) {
 
 function renderWorkspaceHeader() {
   const activeTab = ALL_TABS.find((tab) => tab.id === state.activeTab) || TABS[0];
-  const tabMeta = TAB_META[state.activeTab] || TAB_META.plan;
+  const tabMeta = isProfileView() ? { eyebrow: "Nalog", description: "Nalog, obaveštenja, sinhronizacija i rezervna kopija podataka." } : TAB_META[state.activeTab] || TAB_META.plan;
   const navGroup = getNavGroupForTab(state.activeTab);
-  const headerTitle = navGroup.navTabs && state.activeTab !== "nutrition" ? navGroup.label : activeTab.label;
+  const profile = isProfileView();
+  const headerTitle = profile ? "Profil" : navGroup.navTabs && state.activeTab !== "nutrition" ? navGroup.label : activeTab.label;
 
   return `
     <section class="workspace-header section${navGroup.navTabs && navGroup.navTabs.some(([id]) => id === state.activeTab) ? " has-title-tabs" : ""}">
@@ -11270,7 +11256,7 @@ function renderWorkspaceHeader() {
         <div class="workspace-header-copy">
           <span class="workspace-header-eyebrow">${tabMeta.eyebrow}</span>
           <div class="workspace-header-title-row">
-            <span class="workspace-header-icon" aria-hidden="true">${renderTabIcon(navGroup.icon)}</span>
+            <span class="workspace-header-icon" aria-hidden="true">${renderTabIcon(profile ? "profile" : navGroup.icon)}</span>
             <div>
               <h1>${headerTitle}</h1>
               <p>${tabMeta.description}</p>
@@ -13081,7 +13067,7 @@ function renderQuickEntryDialog() {
 
         ${
           coffeeCups
-            ? `<p class="quick-entry-coffee"><span aria-hidden="true">☕</span> Kafa: +${coffeeCups} ${srPlural(coffeeCups, "šoljica", "šoljice", "šoljica")} na današnji brojač${getCoffeeCupKcal() ? ` (${coffeeCups * getCoffeeCupKcal()} kcal)` : ""}</p>`
+            ? `<p class="quick-entry-coffee">${phIcon("coffee", "fill", "inline-icon")} Kafa: +${coffeeCups} ${srPlural(coffeeCups, "šoljica", "šoljice", "šoljica")} na današnji brojač${getCoffeeCupKcal() ? ` (${coffeeCups * getCoffeeCupKcal()} kcal)` : ""}</p>`
             : ""
         }
         <div class="app-dialog-actions">
@@ -13608,20 +13594,6 @@ function renderTodayTileBar(pct, goalText) {
   return `<span class="today-tile-bar" aria-hidden="true"><span style="width:${pct}%"></span></span><span class="today-tile-goal">${goalText}</span>`;
 }
 
-function renderTodayRow({ key, icon, label, value, sub = "", action = "", editor = "" }) {
-  return `
-      <div class="today-row today-row--${key}${editor ? " is-editing" : ""}">
-        <span class="today-row-icon" aria-hidden="true">${renderLineIcon(icon)}</span>
-        <div class="today-row-copy">
-          <span class="today-row-label">${label}</span>
-          ${editor ? "" : sub ? `<span class="today-row-sub">${sub}</span>` : ""}
-        </div>
-        <span class="today-row-value">${value}</span>
-        ${action}
-        ${editor ? `<div class="today-row-editor">${editor}</div>` : ""}
-      </div>`;
-}
-
 function renderPlanCoffeeTile() {
   // Na danu dnevnika (danas ili raniji dan ove nedelje): kafa se beleži po
   // datumu i ulazi u zbir tog dana (getSelectedDayCoffeeTotals). Dan iz plana
@@ -13914,10 +13886,7 @@ function renderPlanGlanceRows() {
   if (!logDate) {
     return `
     <p class="today-plan-note">Plan za ${escapeHtml(weekdayLabel(state.selectedWeekday).toLowerCase())}. Voda, koraci i san se upisuju tog dana.</p>
-    <div class="today-rows">
-      ${renderPlanTrainingBurnRow()}
-      ${renderPlanWeightRow()}
-    </div>`;
+    ${renderTodayPair()}`;
   }
   const dayPhrase = getPlanLogDayPhrase(logDate);
   const water = getTodayWaterMl(logDate);
@@ -13968,10 +13937,7 @@ function renderPlanGlanceRows() {
   return `
     ${renderTodayActivityStrip(logDate)}
     <div class="today-tiles" data-keep-scroll="today-tiles">${tiles.join("")}</div>
-    <div class="today-rows">
-      ${renderPlanTrainingBurnRow()}
-      ${renderPlanWeightRow()}
-    </div>`;
+    ${renderTodayPair()}`;
 }
 
 // San prošle noći i energija danas (1–5), po datumu. Upisuje se ujutru, jednim
@@ -14079,14 +14045,16 @@ function renderPlanTrainingBurnRow() {
         ? `nema treninga u Zdravlju${synced}`
         : "upiši potrošene kalorije";
   const open = state.planBurnEditOpen;
-  // Sa Zdravljem broj stiže sam; dugme ostaje samo za ispravku.
-  const actionLabel = open ? "Zatvori" : health ? "Izmeni" : "Unesi";
-  return renderTodayRow({
+  // Kad broj postoji (ili ga Zdravlje šalje samo), izmena je olovka u zaglavlju
+  // pločice, a broj dobija ceo red. „Unesi“ stoji samo dok nema ničega.
+  const needsEntry = !(resolved > 0) && !health;
+  const editLabel = open ? "Zatvori unos kalorija treninga" : health || resolved > 0 ? "Izmeni kalorije treninga" : "Unesi kalorije treninga";
+  return renderTodayTile({
     key: "burn",
     icon: "burn",
     label: "Kalorije treninga",
-    value: resolved > 0 ? `${roundValue(resolved, 0)} kcal` : "0 kcal",
-    sub: escapeHtml(sub),
+    value: `${resolved > 0 ? roundValue(resolved, 0) : 0}<span class="today-tile-unit"> kcal</span>`,
+    meta: `<span class="today-tile-sub">${escapeHtml(sub)}</span>`,
     editor: open
       ? `<form id="plan-burn-form" class="plan-burn-form">
           ${sections
@@ -14106,7 +14074,11 @@ function renderPlanTrainingBurnRow() {
           }
         </form>`
       : "",
-    action: `<button class="today-btn ${open ? "is-active" : ""} ${health && !open ? "is-quiet" : ""}" type="button" data-action="toggle-plan-burn-edit" aria-label="${open ? "Zatvori unos kalorija treninga" : health ? "Izmeni kalorije treninga" : "Unesi kalorije treninga"}">${actionLabel}</button>`,
+    action: needsEntry && !open ? `<button class="today-btn" type="button" data-action="toggle-plan-burn-edit" aria-label="${editLabel}">Unesi</button>` : "",
+    headAction:
+      needsEntry && !open
+        ? ""
+        : `<button class="today-btn today-btn--icon ${open ? "is-active" : ""}" type="button" data-action="toggle-plan-burn-edit" aria-label="${editLabel}">${phIcon(open ? "close" : "edit", "bold")}</button>`,
   });
 }
 
@@ -14117,12 +14089,13 @@ function renderPlanWeightRow() {
   const days = latest && toNumber(latest.weightKg) > 0 ? daysBetweenDateValues(latest.date, getTodayDateValue()) : null;
   const when = days == null ? "" : formatRelativeDayLabel(latest.date);
   const open = state.quickWeightOpen;
-  return renderTodayRow({
+  const editLabel = open ? "Zatvori unos težine" : "Unesi težinu danas";
+  return renderTodayTile({
     key: "weight",
     icon: "weight",
     label: "Težina",
-    value: days != null ? `${formatDecimal(latest.weightKg, 1)} kg` : "—",
-    sub: `${days != null ? `merenje ${when}` : "upiši današnju težinu"} · <button type="button" class="text-link-button" data-action="jump-measurement">više mera</button>`,
+    value: days != null ? `${formatDecimal(latest.weightKg, 1)}<span class="today-tile-unit"> kg</span>` : "—",
+    meta: `<span class="today-tile-sub">${days != null ? `merenje ${when}` : "upiši današnju težinu"} · <button type="button" class="text-link-button" data-action="jump-measurement">više mera</button></span>`,
     editor: open
       ? `<form id="quick-weight-form" class="plan-glance-edit today-editor">
           <input class="steps-input" id="quick-weight" name="weightKg" type="number" inputmode="decimal" step="0.1" min="20" max="400" placeholder="npr. 84,5" aria-label="Težina danas u kilogramima" required />
@@ -14130,8 +14103,19 @@ function renderPlanWeightRow() {
           <button class="solid-button" type="submit">Sačuvaj</button>
         </form>`
       : "",
-    action: `<button class="today-btn ${open ? "is-active" : ""}" type="button" data-action="toggle-quick-weight" aria-label="${open ? "Zatvori unos težine" : "Unesi težinu danas"}">${open ? "Zatvori" : "Unesi"}</button>`,
+    action: days == null && !open ? `<button class="today-btn" type="button" data-action="toggle-quick-weight" aria-label="${editLabel}">Unesi</button>` : "",
+    headAction:
+      days == null && !open
+        ? ""
+        : `<button class="today-btn today-btn--icon ${open ? "is-active" : ""}" type="button" data-action="toggle-quick-weight" aria-label="${editLabel}">${phIcon(open ? "close" : "edit", "bold")}</button>`,
   });
+}
+
+// Kalorije treninga i težina: iste pločice kao voda i koraci, ali uvek obe u
+// kadru (red iznad se lista u stranu, a težina ne sme da bude sakrivena).
+function renderTodayPair() {
+  const tiles = [renderPlanTrainingBurnRow(), renderPlanWeightRow()].filter(Boolean);
+  return tiles.length ? `<div class="today-pair">${tiles.join("")}</div>` : "";
 }
 
 function getTodaySteps(date = getTodayDateValue()) {
@@ -15145,7 +15129,7 @@ function renderMealPrepPanel(mealLabel) {
     <div class="meal-prep-panel">
       <div class="meal-prep-head">
         <strong>Kuvaj „${escapeHtml(mealTitle)}" unapred</strong>
-        <button class="prep-close" type="button" data-action="close-meal-prep" aria-label="Zatvori">✕</button>
+        <button class="prep-close" type="button" data-action="close-meal-prep" aria-label="Zatvori">${phIcon("close", "bold")}</button>
       </div>
       <div class="prep-chips">
         ${countChips}
@@ -15173,7 +15157,7 @@ function renderPlanWelcomeGuide(calorieGoal) {
   return `
     <section class="section plan-welcome-guide">
       <div class="plan-welcome-head">
-        <h2>Dobrodošli${name ? `, ${escapeHtml(name)}` : ""} 👋</h2>
+        <h2>Dobrodošli${name ? `, ${escapeHtml(name)}` : ""}</h2>
         <p>Tvoj plan je još prazan. Evo kako da ga pokreneš za par tapova. Ovaj vodič nestaje čim dodaš prvi obrok.</p>
       </div>
       <ol class="plan-welcome-steps">
@@ -15882,7 +15866,7 @@ function renderPlanTab(entries) {
       </div>
       ${
         isDayLocked
-          ? `<div class="plan-day-locked-note" role="status"><span aria-hidden="true">🔒</span><span>Dan je zaključan: obroci se ne mogu menjati, samo čekirati kao pojedeni.</span><button class="meal-secondary-action" type="button" data-action="toggle-plan-day-lock">Otključaj</button></div>`
+          ? `<div class="plan-day-locked-note" role="status"><span class="plan-day-locked-icon" aria-hidden="true">${phIcon("lock", "fill")}</span><span>Dan je zaključan: obroci se ne mogu menjati, samo čekirati kao pojedeni.</span><button class="meal-secondary-action" type="button" data-action="toggle-plan-day-lock">Otključaj</button></div>`
           : ""
       }
       ${renderCopyDayButton(entries, isDayLocked)}
@@ -15942,10 +15926,15 @@ function renderPlanTab(entries) {
                             ${
                               mealEntries.length
                                 ? `<div class="meal-head-items">${escapeHtml(
-                                    getMealEntryBlocks(mealEntries)
-                                      .map((block) => (block.group ? block.group.name : String(block.entry.displayName || block.entry.foodName || "").replace(/\s*\([^)]*\)/g, "").trim()))
-                                      .filter(Boolean)
-                                      .join(" · ")
+                                    (() => {
+                                      // Zatvoren obrok: nazivi se prelamaju u nov red, ništa se ne odseca.
+                                      // Posle tri naziva ide „još N“, da dugačak obrok ne naraste u pasus.
+                                      const names = getMealEntryBlocks(mealEntries)
+                                        .map((block) => (block.group ? block.group.name : String(block.entry.displayName || block.entry.foodName || "").replace(/\s*\([^)]*\)/g, "").trim()))
+                                        .filter(Boolean);
+                                      const shown = names.length > 4 ? names.slice(0, 3) : names;
+                                      return shown.join(" · ") + (names.length > shown.length ? ` · još ${names.length - shown.length}` : "");
+                                    })()
                                   )}</div>`
                                 : isEditingMeal
                                   ? `<div class="meal-head-items">Uređuješ ovaj obrok</div>`
@@ -17974,7 +17963,7 @@ function renderTrainingTab() {
                         ${template.exercises
                           .map(
                             (exercise) => `
-                              <div class="training-exercise-row">
+                              <div class="training-exercise-row ${state.selectedWeekTrack === getCurrentWeekTrack() ? "is-openable" : ""}">
                                 <label class="routine-check training-exercise-check">
                                   <input class="routine-checkbox" type="checkbox" data-action="toggle-training-exercise" data-template-id="${template.id}" data-exercise-id="${exercise.id}" aria-label="${escapeHtml(exercise.name)}" ${isTrainingExerciseCompleted(state.selectedWeekday, template.id, exercise.id) ? "checked" : ""} />
                                   <span class="routine-check-ui" aria-hidden="true"></span>
@@ -17995,14 +17984,13 @@ function renderTrainingTab() {
                                   ${renderExerciseProgression(exercise.name, exercise.details)}
                                 </div>
                                 <div class="training-exercise-actions">
-                                  <button class="training-rest" type="button" data-action="toggle-rest-timer" data-rest-key="${template.id}:${exercise.id}" data-rest-seconds="${getExerciseRestSeconds(exercise)}" aria-label="Pokreni odmor od ${formatRestClock(getExerciseRestSeconds(exercise))}" title="Odmor ${formatRestClock(getExerciseRestSeconds(exercise))}">
-                                    ${renderRestIcon()}<span class="training-rest-label">${formatRestClock(getExerciseRestSeconds(exercise))}</span>
-                                  </button>
-                                  <button class="training-rest training-swap" type="button" data-action="open-exercise-swap" data-template-id="${template.id}" data-exercise-id="${exercise.id}" aria-label="Zameni „${escapeHtml(exercise.name)}“" title="Zameni vežbu">${renderActionIcon("swap")}</button>
-                                  <button class="training-exercise-log ${state.setLogger?.key === `${template.id}:${exercise.id}` ? "is-open" : ""}" type="button" data-action="open-set-logger" data-template-id="${template.id}" data-exercise-id="${exercise.id}" aria-expanded="${state.setLogger?.key === `${template.id}:${exercise.id}`}" aria-label="Serije i kilaža za ${escapeHtml(exercise.name)}" title="Upiši serije">Kilaža</button>
+                                  ${
+                                    state.selectedWeekTrack === getCurrentWeekTrack()
+                                      ? `<button class="training-exercise-open" type="button" data-action="wk-open-exercise" data-template-id="${template.id}" data-exercise-id="${exercise.id}" aria-label="Otvori vežbu „${escapeHtml(exercise.name)}“: serije, odmor i zamena">${phIcon("chevron-right", "bold")}</button>`
+                                      : `<button class="training-rest training-swap" type="button" data-action="open-exercise-swap" data-template-id="${template.id}" data-exercise-id="${exercise.id}" aria-label="Zameni „${escapeHtml(exercise.name)}“ drugom vežbom" title="Zameni vežbu">${renderActionIcon("swap")}</button>`
+                                  }
                                 </div>
                               </div>
-                              ${renderSetLogger(template, exercise)}
                             `
                           )
                           .join("")}
@@ -19792,7 +19780,7 @@ function renderGoalEtaCard() {
   let body;
   if (eta.status === "reached") {
     tone = "good";
-    body = `Stigao si do cilja od <strong>${formatDecimal(eta.target, 2)} kg</strong> 🎉`;
+    body = `Stigao si do cilja od <strong>${formatDecimal(eta.target, 2)} kg</strong>.`;
   } else if (eta.status === "no-profile") {
     body = `Cilj: <strong>${formatDecimal(eta.target, 2)} kg</strong> (još ${formatDecimal(Math.abs(eta.remaining), 2)} kg). Popuni profil (pol, godine, visina, težina) pa procenim datum.`;
   } else if (eta.status === "no-rate") {
@@ -19804,7 +19792,7 @@ function renderGoalEtaCard() {
     const weeksLabel = eta.weeks < 1.5 ? "oko nedelju dana" : `za ~${Math.round(eta.weeks)} ned`;
     body = `Do cilja <strong>${formatDecimal(eta.target, 2)} kg</strong> još <strong>${formatDecimal(Math.abs(eta.remaining), 2)} kg</strong>, pri ovom tempu oko <strong>${formatEtaDate(eta.days)}</strong> (${weeksLabel}).`;
   }
-  return `<div class="goal-eta goal-eta--${tone}"><span class="goal-eta-icon" aria-hidden="true">🎯</span><p>${body}</p></div>`;
+  return `<div class="goal-eta goal-eta--${tone}"><span class="goal-eta-icon" aria-hidden="true">${phIcon("goals", "fill")}</span><p>${body}</p></div>`;
 }
 
 function renderGoalsTab() {
@@ -19839,7 +19827,7 @@ function renderGoalsTab() {
   ];
 
   const gView = ["cilj", "nedeljno", "nalog", "obavestenja"].includes(state.goalsView) ? state.goalsView : "cilj";
-  const gSegNav = `<div class="seg-nav sub-tabs">${[["cilj", "Cilj"], ["nedeljno", "Nedeljno"], ["nalog", "Nalog"], ["obavestenja", "Obaveštenja"]]
+  const gSegNav = `<div class="seg-nav sub-tabs">${(PROFILE_VIEWS.includes(gView) ? [["nalog", "Nalog"], ["obavestenja", "Obaveštenja"]] : [["cilj", "Cilj"], ["nedeljno", "Nedeljno"]])
     .map(([id, label]) => `<button type="button" class="seg-nav-btn ${id === gView ? "is-active" : ""}" data-action="set-goals-view" data-view="${id}">${label}</button>`)
     .join("")}</div>`;
 
@@ -21167,11 +21155,12 @@ function renderGroupBoard(group) {
     .map((member, index) => {
       if (member.points !== lastPoints) rank = index + 1;
       lastPoints = member.points;
-      const medal = rank <= 3 && toNumber(member.points) > 0 ? ["🥇", "🥈", "🥉"][rank - 1] : String(rank);
+      // Prva tri mesta: broj u zlatnom, srebrnom i bronzanom krugu (bez emodžija).
+      const isMedal = rank <= 3 && toNumber(member.points) > 0;
       const train = toNumber(member.trainingPlanned) ? ` · ${toNumber(member.trainingDone)}/${toNumber(member.trainingPlanned)} treninga` : "";
       return `
         <li class="gboard-row ${member.uid === me ? "is-me" : ""}">
-          <span class="gboard-rank ${rank <= 3 ? `is-top is-top-${rank}` : ""}">${medal}</span>
+          <span class="gboard-rank ${isMedal ? `is-medal is-medal-${rank}` : ""}" ${isMedal ? `aria-label="${rank}. mesto"` : ""}>${rank}</span>
           <span class="gboard-name"><strong>${escapeHtml(member.nickname || "Bez imena")}${member.uid === me ? " <em>(ti)</em>" : ""}</strong><span>${toNumber(member.onTarget)}/7 dana na cilju${train}</span></span>
           <span class="gboard-points"><strong>${toNumber(member.points)}</strong><span>bod.</span></span>
         </li>`;
@@ -21483,26 +21472,18 @@ function seedDemoRecovery(targetStore) {
   return true;
 }
 
-function renderWeightChartCard() {
-  const all = getWeightChartSeries();
-  if (!all.length) return "";
-  const target = toNumber(store.goals?.targetWeightKg);
-  const latest = all[all.length - 1];
+// Periodi u kojima ima bar dva merenja i onaj koji se prikazuje (izabran ili 3M).
+function pickWeightRange(all) {
   const enabled = WEIGHT_RANGES.filter((range) => getWeightRangePoints(all, range).length >= 2);
-  const head = (value, sub) => `
-      <div class="wchart-head">
-        <span class="wchart-kicker">Težina</span>
-        <div class="wchart-value"><strong data-wchart-value data-default="${formatDecimal(value, 1)}">${formatDecimal(value, 1)}</strong><span>kg</span></div>
-        <div class="wchart-sub" data-wchart-sub data-default="${escapeHtml(sub)}">${sub}</div>
-      </div>`;
-  if (!enabled.length) {
-    return `
-    <section class="wchart is-single">
-      ${head(latest.value, `${escapeHtml(formatRelativeDayLabel(latest.date))} · grafikon se crta od drugog merenja`)}
-    </section>`;
-  }
   const preferred = WEIGHT_RANGES.find((range) => range.id === state.weightRange);
-  const range = preferred && enabled.includes(preferred) ? preferred : enabled.find((r) => r.id === "3m") || enabled[0];
+  const range = preferred && enabled.includes(preferred) ? preferred : enabled.find((r) => r.id === "3m") || enabled[0] || null;
+  return { enabled, range };
+}
+
+// Brojevi trenda za izabrani period. Grafik i kartica „Telo“ na Pregledu
+// čitaju iste, da se dva ekrana nikad ne razlikuju.
+function getWeightRangeStats(all, range) {
+  const target = toNumber(store.goals?.targetWeightKg);
   const points = getWeightRangePoints(all, range);
   // Linearni trend (najmanji kvadrati) kroz merenja u periodu.
   const meanT = points.reduce((sum, point) => sum + point.t, 0) / points.length;
@@ -21519,6 +21500,28 @@ function renderWeightChartCard() {
   const goalText = toGoal == null ? "" : Math.abs(toGoal) < 0.1 ? " · na cilju" : ` · do cilja ${formatDecimal(Math.abs(toGoal), 1)} kg`;
   const trendDir = target > 0 && last.value > target ? -1 : target > 0 && last.value < target ? 1 : -1;
   const deltaTone = delta === 0 ? "flat" : Math.sign(delta) === trendDir ? "good" : "bad";
+  return { points, trendAt, weeklyRate, first, last, delta, deltaText, goalText, deltaTone };
+}
+
+function renderWeightChartCard() {
+  const all = getWeightChartSeries();
+  if (!all.length) return "";
+  const target = toNumber(store.goals?.targetWeightKg);
+  const latest = all[all.length - 1];
+  const { enabled, range } = pickWeightRange(all);
+  const head = (value, sub) => `
+      <div class="wchart-head">
+        <span class="wchart-kicker">Težina</span>
+        <div class="wchart-value"><strong data-wchart-value data-default="${formatDecimal(value, 1)}">${formatDecimal(value, 1)}</strong><span>kg</span></div>
+        <div class="wchart-sub" data-wchart-sub data-default="${escapeHtml(sub)}">${sub}</div>
+      </div>`;
+  if (!enabled.length) {
+    return `
+    <section class="wchart is-single">
+      ${head(latest.value, `${escapeHtml(formatRelativeDayLabel(latest.date))} · grafikon se crta od drugog merenja`)}
+    </section>`;
+  }
+  const { points, trendAt, weeklyRate, first, last, deltaText, goalText, deltaTone } = getWeightRangeStats(all, range);
 
   const todayT = dateValueToTime(getTodayDateValue());
   const tMin = range.days ? todayT - range.days * 86400000 : first.t;
@@ -21787,9 +21790,9 @@ function renderTrendCard(field) {
     legendItems.push(`<span class="chart-legend-item"><span class="chart-legend-swatch chart-legend-swatch--target"></span>ciljna težina (${formatDecimal(targetWeight, 1)} kg)</span>`);
     const eta = getGoalEta();
     if (eta.status === "ok") {
-      etaCaption = `<div class="chart-eta">🎯 cilj oko <strong>${formatEtaDate(eta.days)}</strong> (za ~${Math.round(eta.weeks)} ned)</div>`;
+      etaCaption = `<div class="chart-eta">${phIcon("goals", "fill", "inline-icon")} cilj oko <strong>${formatEtaDate(eta.days)}</strong> (za ~${Math.round(eta.weeks)} ned)</div>`;
     } else if (eta.status === "reached") {
-      etaCaption = `<div class="chart-eta">🎯 cilj dostignut!</div>`;
+      etaCaption = `<div class="chart-eta">${phIcon("goals", "fill", "inline-icon")} cilj dostignut</div>`;
     } else if (eta.status === "no-profile") {
       etaCaption = `<div class="chart-eta">Popuni profil (pol, godine, visina, težina) da procenim datum.</div>`;
     } else if (eta.status === "no-rate") {
@@ -22031,6 +22034,159 @@ function getProgressSummary(history, photos) {
 
 // Brand-new account: instead of four cards of prose (Uvidi, glance grid, tip,
 // Dnevnik) one section says what to do first.
+// ---- Napredak → Pregled ------------------------------------------------------
+// Pregled je bio dug skoro četiri ekrana (grafik, oporavak, merenja, treninzi,
+// uvidi, izveštaj, dnevnik). Sada su to tri kartice sa po jednim glavnim
+// brojem; dodir otvara detalje te oblasti, gde su iste kartice kao i do sada.
+const PROGRESS_DETAILS = { telo: "Telo", trening: "Trening", ishrana: "Ishrana i navike" };
+
+function renderPovCard({ id, title, figure = "", unit = "", sub = "", visual = "", foot = [], empty = "" }) {
+  return `
+      <button class="pov-card pov-card--${id}" type="button" data-action="open-progress-detail" data-detail="${id}" aria-label="${escapeHtml(title)}: otvori detalje">
+        <span class="pov-head"><span class="pov-title">${escapeHtml(title)}</span><span class="pov-chev" aria-hidden="true">${phIcon("chevron-right", "bold")}</span></span>
+        ${
+          empty
+            ? `<span class="pov-empty">${empty}</span>`
+            : `<span class="pov-main">
+          <span class="pov-copy">
+            <span class="pov-figure"><strong>${figure}</strong>${unit ? `<span class="pov-unit">${unit}</span>` : ""}</span>
+            ${sub ? `<span class="pov-sub">${sub}</span>` : ""}
+          </span>
+          ${visual ? `<span class="pov-visual">${visual}</span>` : ""}
+        </span>`
+        }
+        ${foot.length ? `<span class="pov-foot">${foot.map((item) => `<span>${item}</span>`).join("")}</span>` : ""}
+      </button>`;
+}
+
+function renderPovBodyCard(summary) {
+  const all = getWeightChartSeries();
+  const rest = summarizeRecoveryMetric("restingHr");
+  const hrv = summarizeRecoveryMetric("hrv");
+  const recovery = getRecoveryState(rest, hrv);
+  const foot = [];
+  if (recovery) foot.push(`<i class="pov-dot is-${recovery.tone}" aria-hidden="true"></i>Oporavak: ${escapeHtml(recovery.label.toLowerCase())}`);
+  if (summary.measurementCount) foot.push(`${summary.measurementCount} ${srPlural(summary.measurementCount, "merenje", "merenja", "merenja")}`);
+  if (summary.photoCount) foot.push(`${summary.photoCount} ${srPlural(summary.photoCount, "slika", "slike", "slika")}`);
+  if (!all.length) {
+    return renderPovCard({ id: "telo", title: "Telo", empty: "Još nema merenja težine. Upiši je na Danas ili u Merenjima i ovde se pojavljuje trend.", foot });
+  }
+  const latest = all[all.length - 1];
+  const { range } = pickWeightRange(all);
+  if (!range) {
+    return renderPovCard({ id: "telo", title: "Telo", figure: formatDecimal(latest.value, 1), unit: "kg", sub: `${escapeHtml(formatRelativeDayLabel(latest.date))} · trend se računa od drugog merenja`, foot });
+  }
+  const stats = getWeightRangeStats(all, range);
+  const values = stats.points.map((point) => point.value);
+  const min = Math.min(...values);
+  const span = Math.max(0.2, Math.max(...values) - min);
+  const tMin = stats.first.t;
+  const tSpan = Math.max(1, stats.last.t - tMin);
+  const coords = stats.points.map((point) => ({ x: roundValue(((point.t - tMin) / tSpan) * 100, 2), y: roundValue(4 + 24 * (1 - (point.value - min) / span), 2) }));
+  const line = buildSmoothLinePath(coords);
+  const lastPoint = coords[coords.length - 1];
+  const visual = `
+            <span class="pov-spark">
+              <svg viewBox="0 0 100 32" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <path class="pov-spark-area" d="${line} L 100,32 L 0,32 Z" />
+                <path class="pov-spark-line" d="${line}" vector-effect="non-scaling-stroke" />
+              </svg>
+              <i class="pov-spark-dot" style="left:${lastPoint.x}%;top:${roundValue((lastPoint.y / 32) * 100, 1)}%"></i>
+            </span>`;
+  const rate =
+    stats.points.length >= 3 && Math.abs(stats.weeklyRate) >= 0.05 ? ` · ${stats.weeklyRate > 0 ? "+" : "−"}${formatDecimal(Math.abs(stats.weeklyRate), 2)} kg nedeljno` : "";
+  return renderPovCard({
+    id: "telo",
+    title: "Telo",
+    figure: formatDecimal(stats.last.value, 1),
+    unit: "kg",
+    sub: `<span class="pov-delta is-${stats.deltaTone}">${escapeHtml(stats.deltaText)}</span>${escapeHtml(rate)}`,
+    visual,
+    foot,
+  });
+}
+
+function renderPovTrainingCard() {
+  const days = getWorkoutDays();
+  const report = getWeeklyReport();
+  const foot = [];
+  if (report.trainingPlanned) foot.push(`ove nedelje ${report.trainingDone} od ${report.trainingPlanned} planiranih`);
+  if (!days.length) {
+    return renderPovCard({ id: "trening", title: "Trening", empty: "Još nema zapisanih treninga. Čekiraj vežbe na dan treninga i ovde ostaje trag.", foot });
+  }
+  const { weeks, maxCount, totalDays, span } = getWorkoutWeeksShown(days);
+  const last = days[0];
+  const info = describeWorkoutDay(last);
+  const weekdayShort = weekdayLabel(WEEKDAYS[(getDateValueAsLocalDate(last.date).getDay() + 6) % 7]).slice(0, 3).toLowerCase();
+  foot.unshift(`poslednji: ${weekdayShort} ${Number(last.date.slice(8, 10))}. ${Number(last.date.slice(5, 7))}. · ${escapeHtml(info.title || "trening")}`);
+  return renderPovCard({
+    id: "trening",
+    title: "Trening",
+    figure: String(totalDays),
+    unit: `${srPlural(totalDays, "dan", "dana", "dana")} sa treningom`,
+    sub: span,
+    visual: weeks.length > 1 ? renderWorkoutBars(weeks.slice(-6), maxCount) : "",
+    foot,
+  });
+}
+
+function renderPovFoodCard() {
+  const report = getWeeklyReport();
+  const stats = getHistoryStats();
+  const week = getHistoryDays(7);
+  if (!week.some((day) => day.snap && day.snap.kcal > 0) && !report.avgKcal) {
+    return renderPovCard({ id: "ishrana", title: "Ishrana i navike", empty: "Čekiraj obroke kao pojedene i ovde se gradi istorija: prosek, dani na cilju i niz." });
+  }
+  const letters = ["P", "U", "S", "Č", "P", "S", "N"];
+  const strip = `
+            <span class="pov-week" role="img" aria-label="Poslednjih 7 dana: ${week.map((day) => (day.snap && day.snap.kcal > 0 ? `${day.snap.kcal} kcal` : "bez unosa")).join(", ")}">
+              ${week
+                .map((day) => {
+                  const date = getDateValueAsLocalDate(day.date);
+                  return `<span class="pov-week-day"><i style="background:var(--heat-${getHistoryDayTone(day.snap)})"></i><em>${letters[((date ? date.getDay() : 1) + 6) % 7]}</em></span>`;
+                })
+                .join("")}
+            </span>`;
+  const foot = [`${report.onTarget} od 7 dana na cilju`];
+  if (report.avgProtein) foot.push(`${report.avgProtein} g proteina dnevno`);
+  if (stats.streak > 1) foot.push(`${stats.streak} ${srPlural(stats.streak, "dan", "dana", "dana")} u nizu`);
+  return renderPovCard({
+    id: "ishrana",
+    title: "Ishrana i navike",
+    figure: report.avgKcal ? Math.round(report.avgKcal).toLocaleString("sr-RS") : "—",
+    unit: report.avgKcal ? "kcal dnevno" : "",
+    sub: report.avgKcal ? `prosek za 7 dana${report.calorieGoal ? ` · cilj ${Math.round(report.calorieGoal).toLocaleString("sr-RS")}` : ""}` : "još nema kompletnog dana u poslednjih 7",
+    visual: strip,
+    foot,
+  });
+}
+
+function renderProgressOverview(summary) {
+  return `
+    <div class="pov">
+      ${renderPovBodyCard(summary)}
+      ${renderPovTrainingCard()}
+      ${renderPovFoodCard()}
+    </div>`;
+}
+
+function renderProgressDetail(detail, summary) {
+  const body =
+    detail === "telo"
+      ? `${renderWeightChartCard()}${renderRecoveryCard()}${renderProgressSummary(summary)}`
+      : detail === "trening"
+        ? renderWorkoutHistoryCard()
+        : `${renderInsightsSection()}${renderWeeklyReportSection()}${renderProgressHistorySection()}`;
+  return `
+    <div class="progress-overview-col pov-detail pov-detail--${detail}">
+      <div class="pov-detail-head">
+        <button class="pov-back" type="button" data-action="close-progress-detail" aria-label="Nazad na pregled">${phIcon("chevron-left", "bold")}<span>Pregled</span></button>
+        <h2 class="pov-detail-title">${escapeHtml(PROGRESS_DETAILS[detail])}</h2>
+      </div>
+      ${body}
+    </div>`;
+}
+
 function renderProgressEmptyState() {
   return `
     <section class="section progress-empty-section">
@@ -22271,7 +22427,7 @@ let workoutSessionLoadedFor = null;
 function saveWorkoutSession() {
   try {
     const session = state.workout;
-    if (session && !session.summary) {
+    if (session && session.startedAt && !session.summary) {
       const { open: _open, summary: _summary, ...rest } = session;
       localStorage.setItem(WORKOUT_SESSION_KEY, JSON.stringify({ ...rest, uid: state.authUser?.uid || "" }));
     } else {
@@ -22340,7 +22496,69 @@ function getWorkoutContext() {
 
 function isWorkoutActiveFor(weekday, weekTrack, templateId) {
   const session = state.workout;
-  return Boolean(session && !session.summary && session.weekday === weekday && session.weekTrack === weekTrack && session.templateId === templateId);
+  return Boolean(session && session.startedAt && !session.summary && session.weekday === weekday && session.weekTrack === weekTrack && session.templateId === templateId);
+}
+
+// Vežba otvorena dodirom sa spiska još nije trening: sat kreće tek prvom
+// radnjom (čekirana serija, urađena vežba, pokrenut odmor). Do tada se ekran
+// zatvara bez traga, pa razgledanje ne ostavlja „trening u toku“.
+function ensureWorkoutStarted() {
+  const session = state.workout;
+  if (session && !session.startedAt) {
+    session.startedAt = Date.now();
+    saveWorkoutSession();
+  }
+}
+
+// Red sa kog je vežba otvorena: po zatvaranju ekrana fokus se vraća na njega,
+// bez pomeranja stranice (fokus na prvi red bi skočio na vrh spiska).
+let workoutReturnFocus = null;
+
+function restoreWorkoutRowFocus() {
+  const target = workoutReturnFocus;
+  workoutReturnFocus = null;
+  if (!target) {
+    return;
+  }
+  [...document.querySelectorAll(".training-exercise-open")]
+    .find((button) => button.dataset.templateId === target.templateId && button.dataset.exerciseId === target.exerciseId)
+    ?.focus({ preventScroll: true, focusVisible: false });
+}
+
+function buildWorkoutSession(templateId, startedAt) {
+  return {
+    weekday: state.selectedWeekday,
+    weekTrack: state.selectedWeekTrack,
+    weekId: store.meta?.weekId || getCurrentWeekId(),
+    templateId,
+    startedAt,
+    index: 0,
+    drafts: {},
+    savedSets: 0,
+    volume: 0,
+    records: [],
+    open: true,
+    summary: null,
+  };
+}
+
+// Pre novog treninga: ako neki drugi već teče, pita da li da ga završi.
+async function endOtherWorkoutIfAny() {
+  const session = state.workout;
+  if (!session || session.summary || !session.startedAt) {
+    return true;
+  }
+  const running = getWorkoutContext();
+  const proceed = await confirmAction({
+    title: "Drugi trening je u toku",
+    message: `„${running?.template.name || "Trening"}“ će biti završen sa onim što je do sada upisano.`,
+    confirmLabel: "Završi i otvori ovaj",
+  });
+  if (!proceed) {
+    return false;
+  }
+  finishWorkoutSession();
+  return true;
 }
 
 // Nacrt trenutne vežbe ide u sesiju pre nego što se pređe na drugu.
@@ -22374,6 +22592,9 @@ function openWorkoutExercise(index) {
 }
 
 function formatWorkoutClock(startedAt) {
+  if (!toNumber(startedAt)) {
+    return "0:00";
+  }
   const seconds = Math.max(0, Math.floor((Date.now() - toNumber(startedAt)) / 1000));
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
@@ -22382,7 +22603,7 @@ function formatWorkoutClock(startedAt) {
 
 // Sat treninga se osvežava sam, bez render(): piše pravo u element.
 window.setInterval(() => {
-  if (!state.workout || state.workout.summary) {
+  if (!state.workout || state.workout.summary || !state.workout.startedAt) {
     return;
   }
   document.querySelectorAll("[data-wk-clock]").forEach((node) => {
@@ -22443,6 +22664,7 @@ function renderWorkoutStartButton(template, isTemplateDone) {
     return `
       <button class="solid-button wk-start is-running" type="button" data-action="wk-resume">
         ${phIcon("timer", "bold")}<span>Nastavi trening</span><span class="wk-start-clock" data-wk-clock>${formatWorkoutClock(state.workout.startedAt)}</span>
+        <span class="wk-start-rest" data-wk-rest-mini ${restTimer && restTimer.endsAt > Date.now() ? "" : "hidden"}>odmor ${restTimer ? formatRestClock(Math.ceil((restTimer.endsAt - Date.now()) / 1000)) : ""}</span>
       </button>`;
   }
   if (isTemplateDone) {
@@ -22539,12 +22761,12 @@ function renderWorkoutSessionDialog() {
     <div class="app-dialog-shell wk-shell">
       <section class="wk-session" role="dialog" aria-modal="true" aria-labelledby="wk-title">
         <header class="wk-head">
-          <button class="wk-icon-button" type="button" data-action="wk-minimize" aria-label="Smanji trening, nastavlja se u pozadini">${phIcon("down", "bold")}</button>
+          <button class="wk-icon-button" type="button" data-action="wk-minimize" aria-label="${session.startedAt ? "Smanji trening, nastavlja se u pozadini" : "Zatvori vežbu"}">${phIcon(session.startedAt ? "down" : "close", "bold")}</button>
           <div class="wk-head-copy">
             <strong id="wk-title">${escapeHtml(template.name)}</strong>
-            <span class="wk-clock" data-wk-clock aria-label="Trajanje treninga">${formatWorkoutClock(session.startedAt)}</span>
+            ${session.startedAt ? `<span class="wk-clock" data-wk-clock aria-label="Trajanje treninga">${formatWorkoutClock(session.startedAt)}</span>` : `<span class="wk-clock">sat kreće prvom serijom</span>`}
           </div>
-          <button class="wk-finish" type="button" data-action="wk-finish">Završi</button>
+          ${session.startedAt ? `<button class="wk-finish" type="button" data-action="wk-finish">Završi</button>` : `<span class="wk-finish-spacer" aria-hidden="true"></span>`}
         </header>
         <div class="wk-progress" role="img" aria-label="Vežba ${index + 1} od ${exercises.length}">
           ${exercises.map((item, itemIndex) => `<span class="${isDone(item) ? "is-done" : ""} ${itemIndex === index ? "is-current" : ""}"></span>`).join("")}
@@ -22552,7 +22774,11 @@ function renderWorkoutSessionDialog() {
         <div class="wk-body" data-keep-scroll="wk-body">
           <p class="wk-step">Vežba ${index + 1} od ${exercises.length}${exerciseDone ? " · urađena" : ""}</p>
           <h2 class="wk-name">${escapeHtml(exercise.name)}</h2>
-          <p class="wk-dose">${[doseText ? escapeHtml(doseText) : "", `odmor ${formatRestClock(getExerciseRestSeconds(exercise))}`].filter(Boolean).join(" · ")}</p>
+          ${doseText ? `<p class="wk-dose">${escapeHtml(doseText)}</p>` : ""}
+          <div class="wk-tools">
+            <button class="wk-tool" type="button" data-action="wk-rest-start" aria-label="Pokreni odmor od ${formatRestClock(getExerciseRestSeconds(exercise))}">${renderRestIcon()}<span>Odmor ${formatRestClock(getExerciseRestSeconds(exercise))}</span></button>
+            <button class="wk-tool" type="button" data-action="open-exercise-swap" data-template-id="${template.id}" data-exercise-id="${exercise.id}" aria-label="Zameni „${escapeHtml(exercise.name)}“ drugom vežbom">${phIcon("swap", "bold")}<span>Zameni</span></button>
+          </div>
           ${renderExerciseProgression(exercise.name, exercise.details)}
           ${lastText ? `<p class="wk-last">Prošli put: <strong>${escapeHtml(lastText)}</strong></p>` : ""}
           ${
@@ -22567,12 +22793,12 @@ function renderWorkoutSessionDialog() {
             <div class="set-row ${set.done ? "is-done" : ""}">
               <span class="set-index" aria-hidden="true">${setIndex + 1}</span>
               <label class="set-field">
-                <input type="number" inputmode="decimal" step="0.5" min="0" placeholder="—" value="${escapeHtml(set.kg)}" data-set-field="kg" data-set-index="${setIndex}" aria-label="Serija ${setIndex + 1}, kilaža" ${set.done ? "readonly" : ""} />
+                <input type="number" inputmode="decimal" step="0.5" min="0" placeholder="—" value="${escapeHtml(set.kg)}" data-set-field="kg" data-set-index="${setIndex}" data-no-autofocus aria-label="Serija ${setIndex + 1}, kilaža" ${set.done ? "readonly" : ""} />
                 <span aria-hidden="true">kg</span>
               </label>
               <span class="set-times" aria-hidden="true">×</span>
               <label class="set-field set-field--reps">
-                <input type="number" inputmode="numeric" step="1" min="0" placeholder="${repsHint}" value="${escapeHtml(set.reps)}" data-set-field="reps" data-set-index="${setIndex}" aria-label="Serija ${setIndex + 1}, ponavljanja" ${set.done ? "readonly" : ""} />
+                <input type="number" inputmode="numeric" step="1" min="0" placeholder="${repsHint}" value="${escapeHtml(set.reps)}" data-set-field="reps" data-set-index="${setIndex}" data-no-autofocus aria-label="Serija ${setIndex + 1}, ponavljanja" ${set.done ? "readonly" : ""} />
               </label>
               <button type="button" class="set-done" data-action="toggle-set-done" data-set-index="${setIndex}" aria-pressed="${set.done}" aria-label="Serija ${setIndex + 1} ${set.done ? "urađena, poništi" : "urađena"}">${phIcon("check", "bold")}</button>
             </div>`
@@ -22782,37 +23008,51 @@ function describeWorkoutDay(dayRecord) {
   return { title, facts, extra: [...new Set(extra)] };
 }
 
+// Nedelje pre prvog zapisa se ne crtaju: prazni stubići su izgledali kao da
+// nisi trenirao, a zapravo se tada još ništa nije beležilo.
+function getWorkoutWeeksShown(days) {
+  const allWeeks = getWorkoutWeeks(days, 8);
+  const firstUsed = allWeeks.findIndex((week) => week.count > 0);
+  const weeks = allWeeks.slice(firstUsed < 0 ? allWeeks.length - 1 : firstUsed);
+  const maxCount = Math.max(1, ...weeks.map((week) => week.count));
+  const totalDays = weeks.reduce((sum, week) => sum + week.count, 0);
+  const span =
+    weeks.length === 1
+      ? "ove nedelje"
+      : `u ${weeks.length} ${srPlural(weeks.length, "nedelji", "nedelje", "nedelja")} · prosek <strong>${formatDecimal(totalDays / weeks.length, 1)}</strong> nedeljno`;
+  return { weeks, maxCount, totalDays, span };
+}
+
+function renderWorkoutBars(weeks, maxCount) {
+  return `<span class="wkh-bars" style="--wkh-count:${weeks.length}" role="img" aria-label="Dani sa treningom po nedeljama: ${weeks.map((week) => week.count).join(", ")}">
+          ${weeks
+            .map(
+              (week) => `
+            <span class="wkh-bar ${week.current ? "is-current" : ""}">
+              <span class="wkh-bar-value">${week.count || ""}</span>
+              <span class="wkh-bar-track"><span style="height:${week.count ? Math.max(12, Math.round((week.count / maxCount) * 100)) : 0}%"></span></span>
+              <span class="wkh-bar-label">${week.current ? "ova" : `${week.monday.getDate()}.${week.monday.getMonth() + 1}.`}</span>
+            </span>`
+            )
+            .join("")}
+        </span>`;
+}
+
 function renderWorkoutHistoryBody({ limit = 8 } = {}) {
   const days = getWorkoutDays();
   if (!days.length) {
     return `<div class="empty">Još nema zapisanih treninga. Čekiraj vežbe na dan treninga i ovde ostaje trag: šta si radio i koliko puta nedeljno treniraš.</div>`;
   }
-  const weeks = getWorkoutWeeks(days, 8);
-  const maxCount = Math.max(1, ...weeks.map((week) => week.count));
-  const totalDays = weeks.reduce((sum, week) => sum + week.count, 0);
-  const firstLogged = getWorkoutHistory().reduce((min, entry) => (entry?.date && (!min || entry.date < min) ? entry.date : min), "");
-  const windowStart = getLocalDateInputValue(weeks[0].monday);
+  // Nedelje pre prvog zapisa se ne crtaju: prazni stubići su izgledali kao
+  // da nisi trenirao, a zapravo se tada još ništa nije beležilo.
+  const { weeks, maxCount, totalDays, span } = getWorkoutWeeksShown(days);
   const shown = state.workoutHistoryAll ? days.slice(0, 60) : days.slice(0, limit);
   const weekdayShort = (date) => weekdayLabel(WEEKDAYS[(getDateValueAsLocalDate(date).getDay() + 6) % 7]).slice(0, 3).toLowerCase();
   return `
-      <p class="wkh-summary"><strong>${totalDays}</strong> ${srPlural(totalDays, "dan", "dana", "dana")} sa treningom u 8 nedelja · prosek <strong>${formatDecimal(totalDays / 8, 1)}</strong> nedeljno</p>
-      <div class="wkh-bars" role="img" aria-label="Dani sa treningom po nedeljama: ${weeks.map((week) => week.count).join(", ")}">
-        ${weeks
-          .map(
-            (week) => `
-          <div class="wkh-bar ${week.current ? "is-current" : ""}">
-            <span class="wkh-bar-value">${week.count || ""}</span>
-            <span class="wkh-bar-track"><span style="height:${week.count ? Math.max(12, Math.round((week.count / maxCount) * 100)) : 0}%"></span></span>
-            <span class="wkh-bar-label">${week.current ? "ova" : `${week.monday.getDate()}.${week.monday.getMonth() + 1}.`}</span>
-          </div>`
-          )
-          .join("")}
+      <div class="wkh-top ${weeks.length <= 5 ? "is-compact" : ""}">
+        <p class="wkh-summary"><strong>${totalDays}</strong> ${srPlural(totalDays, "dan", "dana", "dana")} sa treningom <span class="wkh-summary-span">${span}</span></p>
+        ${renderWorkoutBars(weeks, maxCount)}
       </div>
-      ${
-        !firstLogged || firstLogged > windowStart
-          ? `<p class="footer-note wkh-note">Svaki čekiran trening se beleži od ${firstLogged ? formatDateValueLabel(firstLogged).replace(/ \d{4}\.$/, "") : "sada"}. Ranije nedelje se vide samo ako si upisivao kilaže ili je trening stigao iz Zdravlja.</p>`
-          : ""
-      }
       <ul class="wkh-list">
         ${shown
           .map((dayRecord) => {
@@ -22841,7 +23081,7 @@ function renderWorkoutHistoryCard() {
   return `
     <section class="section wkh-card">
       ${renderSectionLead("Treninzi", "")}
-      ${renderWorkoutHistoryBody({ limit: 5 })}
+      ${renderWorkoutHistoryBody({ limit: 10 })}
     </section>`;
 }
 
@@ -23130,6 +23370,15 @@ function getHistoryStats() {
   };
 }
 
+// Boja dana u dnevniku ishrane: na cilju (80–110 %), ispod, preko ili bez unosa.
+function getHistoryDayTone(snap) {
+  if (!snap || !(snap.kcal > 0)) return "none";
+  const goal = snap.calorieGoal;
+  if (!goal) return "ok";
+  const r = snap.kcal / goal;
+  return r > 1.1 ? "over" : r >= 0.8 ? "ok" : "low";
+}
+
 function renderProgressHistorySection() {
   const days = getHistoryDays(35);
   const hasAny = days.some((d) => d.snap && d.snap.kcal > 0);
@@ -23157,13 +23406,7 @@ function renderProgressHistorySection() {
     ok: "var(--heat-ok)",
     over: "var(--heat-over)",
   };
-  const cellTone = (snap) => {
-    if (!snap || !(snap.kcal > 0)) return "none";
-    const goal = snap.calorieGoal;
-    if (!goal) return "ok";
-    const r = snap.kcal / goal;
-    return r > 1.1 ? "over" : r >= 0.8 ? "ok" : "low";
-  };
+  const cellTone = getHistoryDayTone;
   // Izabran dan: onaj koji je dodirnut, inače poslednji dan sa unosom.
   const lastWithData = [...days].reverse().find((d) => d.snap && d.snap.kcal > 0);
   const selectedDate = days.some((d) => d.date === state.historyDay) ? state.historyDay : lastWithData?.date || days[days.length - 1].date;
@@ -23181,7 +23424,7 @@ function renderProgressHistorySection() {
           <h2>Dnevnik ishrane</h2>
           <p>Poslednjih 5 nedelja. Dodirni dan za detalje.</p>
         </div>
-        ${stats.streak > 0 ? `<span class="pill strong pill--success">🔥 ${stats.streak} ${stats.streak === 1 ? "dan" : "dana"} u nizu</span>` : ""}
+        ${stats.streak > 0 ? `<span class="pill strong pill--success pill--streak">${phIcon("burn", "fill")}${stats.streak} ${stats.streak === 1 ? "dan" : "dana"} u nizu</span>` : ""}
       </div>
       ${
         // These three were a full stat grid, directly under two cards that
@@ -23317,7 +23560,7 @@ function renderWeeklyReportSection() {
     r.onTarget >= 5 && trainingBehind
       ? "Ishrana na cilju, trening je ove nedelje kasnio."
       : r.onTarget >= 5
-      ? "Sjajna nedelja 💪 Većinu dana na cilju."
+      ? "Sjajna nedelja. Većinu dana na cilju."
       : r.onTarget >= 3
         ? "Solidna nedelja, samo nastavi."
         : r.loggedDays >= 4
@@ -24244,24 +24487,9 @@ function renderProgressTab() {
     ${view === "pregled" ? (
       !summary.measurementCount && !summary.photoCount && !getInsights(30).hasAnything
         ? renderProgressEmptyState()
-        : `
-    <div class="progress-overview-grid">
-      <div class="progress-overview-col">
-        <h2 class="today-group-title section-group-title">Telo</h2>
-        ${renderWeightChartCard()}
-        ${renderRecoveryCard()}
-        ${renderProgressSummary(summary)}
-        <h2 class="today-group-title section-group-title">Trening</h2>
-        ${renderWorkoutHistoryCard()}
-      </div>
-      <div class="progress-overview-col">
-        <h2 class="today-group-title section-group-title">Ishrana i navike</h2>
-        ${renderInsightsSection()}
-        ${renderWeeklyReportSection()}
-        ${renderProgressHistorySection()}
-      </div>
-    </div>
-    `
+        : PROGRESS_DETAILS[state.progressDetail]
+          ? renderProgressDetail(state.progressDetail, summary)
+          : renderProgressOverview(summary)
     ) : ""}
 
     ${view === "merenja" ? `
@@ -25083,7 +25311,7 @@ function renderApp() {
         <div class="mobile-menu-list">
           ${NAV_GROUPS.map(
             (group) => `
-              <button class="menu-tab-button ${group.tabs.includes(state.activeTab) ? "is-active" : ""}" data-action="switch-tab" data-tab="${getGroupTargetTab(group)}" title="${group.label}" aria-label="${group.label}">
+              <button class="menu-tab-button ${group.tabs.includes(state.activeTab) && !(group.id === "goals" && isProfileView()) ? "is-active" : ""}" data-action="switch-tab" data-tab="${getGroupTargetTab(group)}" title="${group.label}" aria-label="${group.label}">
                 <span class="icon">${renderTabIcon(group.icon)}</span>
                 <span class="menu-tab-label">${group.label}</span>
               </button>
@@ -25100,7 +25328,7 @@ function renderApp() {
             const name = demo ? "Demo nalog" : String(store.profile?.name || "").trim() || email.split("@")[0];
             const initial = (name || email).charAt(0).toUpperCase();
             return `
-              <button class="app-sidebar-account ${state.activeTab === "goals" && state.goalsView === "nalog" ? "is-active" : ""}" type="button" data-action="open-account" aria-label="Nalog i podešavanja · ${escapeHtml(state.syncStatus)}" title="Nalog · ${escapeHtml(state.syncStatus)}">
+              <button class="app-sidebar-account ${isProfileView() ? "is-active" : ""}" type="button" data-action="open-account" aria-label="Nalog i podešavanja · ${escapeHtml(state.syncStatus)}" title="Nalog · ${escapeHtml(state.syncStatus)}">
                 <span class="app-sidebar-account-avatar ${profileAvatarUrl ? "has-photo" : ""}" aria-hidden="true">${profileAvatarUrl ? `<img src="${escapeHtml(profileAvatarUrl)}" alt="" />` : escapeHtml(initial)}<span class="app-sidebar-account-dot is-${getSyncStatusTone()}"></span></span>
                 <span class="app-sidebar-account-copy">
                   <span class="app-sidebar-account-name"><span class="app-sidebar-account-name-text">${escapeHtml(name)}</span></span>
@@ -25199,8 +25427,8 @@ function renderApp() {
       ${renderTrainingPlanDialog()}
       ${renderMuscleSheetDialog()}
       ${renderMealPrepDialog()}
-      ${renderExerciseSwapDialog()}
       ${renderWorkoutSessionDialog()}
+      ${renderExerciseSwapDialog()}
       ${renderBreathDialog()}
       ${renderDeleteAccountDialog()}
       ${renderBarcodeScanner()}
@@ -25468,6 +25696,13 @@ async function handleDocumentClick(event) {
     const toggle = card?.querySelector(".meal-collapse-toggle");
     if (header && card && toggle instanceof HTMLElement && !card.classList.contains("is-editing") && !event.target.closest("button, input, label, a")) {
       toggle.click();
+      return;
+    }
+    // Ceo red vežbe otvara vežbu, ne samo strelica (kružić za čekiranje ostaje svoj).
+    const exerciseRow = event.target instanceof Element ? event.target.closest(".training-exercise-row.is-openable") : null;
+    const openButton = exerciseRow?.querySelector(".training-exercise-open");
+    if (openButton instanceof HTMLElement && !event.target.closest("button, input, label, a")) {
+      openButton.click();
     }
     return;
   }
@@ -25484,12 +25719,13 @@ async function handleDocumentClick(event) {
 
   if (action === "switch-tab") {
     const nextTab = actionTarget.dataset.tab;
-    // „Ciljevi“ iz menija „Više“ dok je otvoren profil: vodi na ciljeve, ne
-    // ostavlja te na profilu (profil sada ima svoj red u meniju).
-    if (nextTab === "goals" && state.goalsView === "nalog" && actionTarget.closest(".more-sheet")) {
+    // „Ciljevi“ iz menija dok je otvoren profil: vodi na ciljeve, ne ostavlja
+    // te na profilu (profil ima svoj red u meniju i svoj ekran).
+    if (nextTab === "goals" && PROFILE_VIEWS.includes(state.goalsView)) {
       state.goalsView = "cilj";
       if (state.activeTab === "goals") {
         state.navMenuOpen = false;
+        window.location.hash = "goals";
         render();
         window.requestAnimationFrame(() => scrollPageTop("auto"));
         return;
@@ -25499,8 +25735,11 @@ async function handleDocumentClick(event) {
     // povratak na drugi tab vraća tamo gde si stao.
     if (nextTab === state.activeTab) {
       // Render pre skrola: render vraća zatečeni skrol i prekinuo bi animaciju.
-      if (state.navMenuOpen) {
+      if (state.navMenuOpen || (nextTab === "progress" && state.progressDetail)) {
         state.navMenuOpen = false;
+        if (nextTab === "progress") {
+          state.progressDetail = "";
+        }
         render();
       }
       window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
@@ -25552,7 +25791,7 @@ async function handleDocumentClick(event) {
     state.activeTab = "goals";
     state.goalsView = "nalog";
     state.navMenuOpen = false;
-    window.location.hash = "goals";
+    window.location.hash = "profile";
     render();
     window.requestAnimationFrame(() => scrollPageTop("auto"));
     return;
@@ -25772,8 +26011,21 @@ async function handleDocumentClick(event) {
     const view = actionTarget.dataset.view;
     if (["pregled", "merenja", "zdravlje", "slike"].includes(view)) {
       state.progressView = view;
+      state.progressDetail = "";
       render();
     }
+    return;
+  }
+
+  if (action === "open-progress-detail" || action === "close-progress-detail") {
+    const detail = action === "open-progress-detail" ? String(actionTarget.dataset.detail || "") : "";
+    const from = state.progressDetail;
+    state.progressDetail = PROGRESS_DETAILS[detail] ? detail : "";
+    render();
+    scrollPageTop("instant");
+    // Fokus prati ekran: na „Nazad“ pri otvaranju, na karticu pri povratku.
+    const target = state.progressDetail ? document.querySelector(".pov-back") : document.querySelector(`.pov-card[data-detail="${from}"]`);
+    target?.focus({ preventScroll: true });
     return;
   }
 
@@ -25781,6 +26033,11 @@ async function handleDocumentClick(event) {
     const view = actionTarget.dataset.view;
     if (["cilj", "nedeljno", "nalog", "obavestenja"].includes(view)) {
       state.goalsView = view;
+      // Adresa prati ekran, da ponovno učitavanje vrati na isti.
+      const wanted = PROFILE_VIEWS.includes(view) ? "profile" : "goals";
+      if (window.location.hash.replace("#", "") !== wanted) {
+        window.location.hash = wanted;
+      }
       render();
     }
     return;
@@ -26612,34 +26869,6 @@ async function handleDocumentClick(event) {
     return;
   }
 
-  if (action === "open-set-logger") {
-    const templateId = String(actionTarget.dataset.templateId || "");
-    const exerciseId = String(actionTarget.dataset.exerciseId || "");
-    const template = getTrainingForDay(state.selectedWeekday).find((entry) => entry.id === templateId);
-    const exercise = template?.exercises.find((entry) => entry.id === exerciseId);
-    if (!template || !exercise) {
-      return;
-    }
-    const key = `${templateId}:${exerciseId}`;
-    state.setLogger = state.setLogger?.key === key ? null : buildSetLoggerDraft(template, exercise);
-    render();
-    if (state.setLogger) {
-      window.requestAnimationFrame(() => {
-        const logger = document.querySelector(".set-logger");
-        logger?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        const firstEmpty = [...(logger?.querySelectorAll("input") || [])].find((input) => !input.value);
-        (firstEmpty || logger?.querySelector("input"))?.focus({ preventScroll: true });
-      });
-    }
-    return;
-  }
-
-  if (action === "close-set-logger") {
-    state.setLogger = null;
-    render();
-    return;
-  }
-
   if (action === "add-set") {
     const sets = state.setLogger?.sets;
     if (!sets || sets.length >= 12) {
@@ -26670,6 +26899,9 @@ async function handleDocumentClick(event) {
         return;
       }
       set.done = true;
+      if (state.workout?.open) {
+        ensureWorkoutStarted();
+      }
       // Sledeće serije bez kilaže preuzimaju ovu.
       logger.sets.slice(index + 1).forEach((next) => {
         if (!next.kg) next.kg = set.kg;
@@ -26685,25 +26917,6 @@ async function handleDocumentClick(event) {
       set.done = false;
     }
     render();
-    return;
-  }
-
-  if (action === "save-set-log") {
-    const logger = state.setLogger;
-    const template = getTrainingForDay(state.selectedWeekday).find((entry) => entry.id === logger?.templateId);
-    const exercise = template?.exercises.find((entry) => entry.id === logger?.exerciseId);
-    const saved = saveExerciseSetLog(state.selectedWeekday, template, exercise, logger?.sets);
-    if (!saved) {
-      return;
-    }
-    state.setLogger = null;
-    persist();
-    render();
-    showFeedbackToast(
-      saved.isRecord
-        ? { title: "Novi rekord! 🏆", detail: saved.recordText, tone: "success", duration: 4000 }
-        : { title: `${saved.exerciseName} sačuvan`, detail: saved.sets.map((set) => `${formatDecimal(set.kg, 1)}×${set.reps}`).join(", "), tone: "success", duration: 2600 }
-    );
     return;
   }
 
@@ -29057,11 +29270,22 @@ async function handleDocumentClick(event) {
     template.exercises = template.exercises.map((entry) => (entry.id === exercise.id ? swapped : entry));
     persist();
     state.exerciseSwap = null;
+    // Kilaže stare vežbe ne važe za novu: nacrt serija se pravi iznova.
+    const refreshWorkoutDraft = () => {
+      const session = state.workout;
+      if (session && session.open && !session.summary && session.templateId === template.id) {
+        delete session.drafts[exercise.id];
+        state.setLogger = null;
+        openWorkoutExercise(session.index);
+      }
+    };
+    refreshWorkoutDraft();
     queuePendingUndo(`„${oldName}“ zamenjen sa „${option.name}“.`, () => {
       const current = store.trainingTemplates.find((entry) => entry.id === template.id);
       if (current) {
         current.exercises = prevExercises;
         persist();
+        refreshWorkoutDraft();
       }
     });
     render();
@@ -29851,36 +30075,52 @@ async function handleDocumentClick(event) {
     if (!template || !template.exercises.length) {
       return;
     }
-    if (state.workout && !state.workout.summary) {
-      const running = getWorkoutContext();
-      const proceed = await confirmAction({
-        title: "Drugi trening je u toku",
-        message: `„${running?.template.name || "Trening"}“ će biti završen sa onim što je do sada upisano.`,
-        confirmLabel: "Završi i započni novi",
-      });
-      if (!proceed) {
-        return;
-      }
-      finishWorkoutSession();
+    if (!(await endOtherWorkoutIfAny())) {
+      return;
     }
-    state.workout = {
-      weekday: state.selectedWeekday,
-      weekTrack: state.selectedWeekTrack,
-      weekId: store.meta?.weekId || getCurrentWeekId(),
-      templateId,
-      startedAt: Date.now(),
-      index: 0,
-      drafts: {},
-      savedSets: 0,
-      volume: 0,
-      records: [],
-      open: true,
-      summary: null,
-    };
+    state.workout = buildWorkoutSession(templateId, Date.now());
     state.setLogger = null;
     const firstOpen = template.exercises.findIndex((exercise) => !isTrainingExerciseCompleted(state.selectedWeekday, templateId, exercise.id));
     openWorkoutExercise(Math.max(0, firstOpen));
     render();
+    return;
+  }
+
+  // Dodir na vežbu u spisku: otvara baš nju. Ako trening već teče, nastavlja
+  // ga na toj vežbi; inače otvara ekran bez pokretanja sata.
+  if (action === "wk-open-exercise") {
+    const templateId = String(actionTarget.dataset.templateId || "");
+    const exerciseId = String(actionTarget.dataset.exerciseId || "");
+    const template = getTrainingForDay(state.selectedWeekday).find((entry) => entry.id === templateId);
+    const exerciseIndex = template ? template.exercises.findIndex((entry) => entry.id === exerciseId) : -1;
+    if (exerciseIndex < 0 || state.selectedWeekTrack !== getCurrentWeekTrack()) {
+      return;
+    }
+    workoutReturnFocus = { templateId, exerciseId };
+    if (isWorkoutActiveFor(state.selectedWeekday, state.selectedWeekTrack, templateId)) {
+      state.workout.open = true;
+      state.setLogger = null;
+      openWorkoutExercise(exerciseIndex);
+      render();
+      return;
+    }
+    if (!(await endOtherWorkoutIfAny())) {
+      return;
+    }
+    state.workout = buildWorkoutSession(templateId, 0);
+    state.setLogger = null;
+    openWorkoutExercise(exerciseIndex);
+    render();
+    return;
+  }
+
+  if (action === "wk-rest-start") {
+    const context = getWorkoutContext();
+    if (context) {
+      ensureWorkoutStarted();
+      startRestTimer(`${context.template.id}:${context.exercise.id}`, getExerciseRestSeconds(context.exercise));
+      render();
+    }
     return;
   }
 
@@ -29899,13 +30139,18 @@ async function handleDocumentClick(event) {
   }
 
   if (action === "wk-minimize") {
-    if (state.workout) {
+    if (state.workout && !state.workout.startedAt) {
+      state.workout = null;
+      state.setLogger = null;
+      saveWorkoutSession();
+    } else if (state.workout) {
       stashWorkoutDraft();
       state.workout.open = false;
       state.setLogger = null;
       saveWorkoutSession();
     }
     render();
+    restoreWorkoutRowFocus();
     return;
   }
 
@@ -29926,10 +30171,19 @@ async function handleDocumentClick(event) {
       return;
     }
     const { session, template, exercises, index, exercise } = context;
+    if (action === "wk-finish" && !session.startedAt) {
+      state.workout = null;
+      state.setLogger = null;
+      saveWorkoutSession();
+      render();
+      restoreWorkoutRowFocus();
+      return;
+    }
     const skip = action === "wk-next" && actionTarget.dataset.mode === "skip";
     const wasDone = isTrainingExerciseCompleted(session.weekday, template.id, exercise.id);
     let credited = false;
     if (!wasDone && !skip) {
+      ensureWorkoutStarted();
       // Čekirane serije se upisuju i kad se trening završava pre kraja.
       const saved =
         state.setLogger?.exerciseId === exercise.id
@@ -30132,7 +30386,7 @@ function finishOnboarding() {
   // Prazan plan znači da je vodič na ekranu i već kaže cilj; tost bi samo
   // prekrio njegova dugmad.
   if ((store.weeklyPlanEntries || []).length) showFeedbackToast({
-    title: "Spremno! 🎉",
+    title: "Spremno",
     detail: rec ? `Dnevni cilj: ${rec.targetCalories} kcal.` : "Cilj možeš da postaviš u tabu Ciljevi.",
     tone: "success",
     duration: 3600,
@@ -30775,7 +31029,7 @@ async function handleSubmit(event) {
     render();
     if (isHeaviest || isBestOneRepMax) {
       showFeedbackToast({
-        title: "Novi rekord! 🏆",
+        title: "Novi rekord",
         detail: `${exerciseName}: ${formatDecimal(weightKg, 1)} kg${parseRepsAchieved(reps) ? ` × ${parseRepsAchieved(reps)}` : ""}${
           oneRepMax ? ` · 1RM ≈ ${formatDecimal(roundValue(oneRepMax, 0), 0)} kg` : ""
         }`,
@@ -32297,6 +32551,7 @@ window.addEventListener("hashchange", () => {
     return;
   }
   const nextTab = getInitialTab();
+  const viewChanged = syncGoalsViewFromHash();
   if (nextTab !== state.activeTab) {
     if (state.scannerOpen) {
       stopBarcodeScan();
@@ -32307,6 +32562,8 @@ window.addEventListener("hashchange", () => {
     state.trainingBuilder = null;
     resetFoodEditing();
     resetRoutineEditing();
+    render();
+  } else if (viewChanged) {
     render();
   }
 });
